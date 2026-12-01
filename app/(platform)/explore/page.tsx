@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useStory } from "@/hooks/useStory";
@@ -8,7 +8,6 @@ import { useLibrary } from "@/hooks/useLibrary";
 import {
   getTrendingStories,
   getHighestRatedStories,
-  listStories,
 } from "@/src/services/storyService";
 import { Story } from "@/types";
 import {
@@ -24,9 +23,6 @@ import {
   BookOpen,
   Volume2,
   Sparkles,
-  Heart,
-  Clock,
-  Loader2,
   Compass,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -128,16 +124,7 @@ export default function ExplorePage() {
   const [trendingStories, setTrendingStories] = useState<Story[]>([]);
   const [highestRatedStories, setHighestRatedStories] = useState<Story[]>([]);
 
-  // Main Discovery Feed State
-  const [feedStories, setFeedStories] = useState<Story[]>([]);
-  const [feedTotal, setFeedTotal] = useState(0);
-  const [feedPage, setFeedPage] = useState(1);
-  const [feedTotalPages, setFeedTotalPages] = useState(1);
-  const [feedLoading, setFeedLoading] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-
   const trendingScrollRef = useRef<HTMLDivElement>(null);
-  const discoveryFeedRef = useRef<HTMLDivElement>(null);
 
   // 1. Fetch remote sections on mount
   useEffect(() => {
@@ -178,75 +165,6 @@ export default function ExplorePage() {
       mounted = false;
     };
   }, [localStories]);
-
-  // 2. Fetch Main Discovery Feed (GET /api/v1/stories)
-  const fetchDiscoveryFeed = useCallback(
-    async (pageToLoad: number, append = false) => {
-      if (append) {
-        setIsLoadingMore(true);
-      } else {
-        setFeedLoading(true);
-      }
-
-      try {
-        const res = await listStories({
-          search: searchQuery.trim() || undefined,
-          mainGenre: selectedGenre !== "all" ? selectedGenre : undefined,
-          tradition: selectedTradition !== "all" ? selectedTradition : undefined,
-          hasAudioNarration: audioOnly ? true : undefined,
-          sortBy,
-          page: pageToLoad,
-          limit: 12,
-        });
-
-        if (append) {
-          setFeedStories((prev) => {
-            const existingIds = new Set(prev.map((s) => s.id));
-            const newStories = res.stories.filter((s) => !existingIds.has(s.id));
-            return [...prev, ...newStories];
-          });
-        } else {
-          // If backend returns empty array and no search filters applied, fallback to localStories
-          if (res.stories.length === 0 && !searchQuery && selectedGenre === "all" && selectedTradition === "all" && localStories.length > 0) {
-            setFeedStories(localStories);
-            setFeedTotal(localStories.length);
-            setFeedTotalPages(1);
-          } else {
-            setFeedStories(res.stories);
-            setFeedTotal(res.total || res.stories.length);
-            setFeedTotalPages(res.totalPages || 1);
-          }
-        }
-        setFeedPage(res.page || pageToLoad);
-      } catch (err) {
-        console.warn("[ExplorePage] Error fetching discovery feed:", err);
-        if (!append && localStories.length > 0) {
-          setFeedStories(localStories);
-          setFeedTotal(localStories.length);
-          setFeedTotalPages(1);
-        }
-      } finally {
-        setFeedLoading(false);
-        setIsLoadingMore(false);
-      }
-    },
-    [searchQuery, selectedGenre, selectedTradition, audioOnly, sortBy, localStories]
-  );
-
-  // Trigger discovery search on filter changes with slight debounce
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchDiscoveryFeed(1, false);
-    }, 250);
-
-    return () => clearTimeout(timer);
-  }, [fetchDiscoveryFeed]);
-
-  const handleLoadMore = () => {
-    if (feedPage < feedTotalPages && !isLoadingMore) {
-      fetchDiscoveryFeed(feedPage + 1, true);
-    }
-  };
 
   const handleResetFilters = () => {
     setSearchQuery("");
@@ -478,17 +396,13 @@ export default function ExplorePage() {
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSortBy("trending");
-                  discoveryFeedRef.current?.scrollIntoView({ behavior: "smooth" });
-                }}
+              <Link
+                href="/browse"
                 className="text-xs font-bold text-[#B8860B] hover:text-[#9A7B0C] flex items-center gap-1 transition-colors pl-1"
               >
                 <span>View all</span>
                 <ChevronRight className="w-4 h-4" />
-              </button>
+              </Link>
             </div>
           </div>
 
@@ -599,17 +513,13 @@ export default function ExplorePage() {
                 Highest Rated This Week
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSortBy("highest_rated");
-                discoveryFeedRef.current?.scrollIntoView({ behavior: "smooth" });
-              }}
+            <Link
+              href="/browse"
               className="text-xs sm:text-sm font-bold text-[#B8860B] hover:text-[#9A7B0C] flex items-center gap-1 transition-colors"
             >
               <span>View all</span>
               <ChevronRight className="w-4 h-4" />
-            </button>
+            </Link>
           </div>
 
           {/* Vertical List of Highest Rated Stories */}
@@ -701,167 +611,6 @@ export default function ExplorePage() {
           )}
         </section>
 
-        {/* SECTION 4: MAIN DISCOVERY FEED (GET /api/v1/stories) */}
-        <section ref={discoveryFeedRef} className="space-y-5 pt-6 border-t border-stone-200">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-black font-serif text-stone-950 tracking-tight flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-[#D4AF37]" />
-                All Folklore & Stories
-              </h2>
-              <p className="text-xs text-stone-500">
-                {feedTotal} {feedTotal === 1 ? "manuscript" : "manuscripts"} available for reading
-                {selectedTradition !== "all" && ` • Tradition: ${selectedTradition}`}
-                {selectedGenre !== "all" && ` • Genre: ${selectedGenre}`}
-              </p>
-            </div>
-
-            <div className="text-xs text-stone-500 font-medium">
-              Page {feedPage} of {feedTotalPages}
-            </div>
-          </div>
-
-          {/* Stories Grid */}
-          {feedLoading ? (
-            <div className="w-full py-16 flex flex-col items-center justify-center space-y-3 text-stone-500">
-              <Loader2 className="w-8 h-8 animate-spin text-[#D4AF37]" />
-              <p className="text-xs font-semibold">Loading manuscripts from archives...</p>
-            </div>
-          ) : feedStories.length === 0 ? (
-            <div className="w-full py-16 text-center space-y-3 bg-stone-50 rounded-3xl border border-stone-200">
-              <BookOpen className="w-10 h-10 text-stone-300 mx-auto" />
-              <h3 className="text-sm font-bold text-stone-800">No stories match your criteria</h3>
-              <p className="text-xs text-stone-500 max-w-sm mx-auto">
-                Try searching for a different keyword, clearing your filters, or browsing other traditions.
-              </p>
-              <Button
-                type="button"
-                onClick={handleResetFilters}
-                className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold text-xs rounded-xl"
-              >
-                Reset All Filters
-              </Button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-              {feedStories.map((story) => {
-                const bookmarked = isBookmarked(story.id);
-
-                return (
-                  <Link
-                    key={story.id}
-                    href={`/story/${story.slug || story.id}`}
-                    className="group block"
-                  >
-                    <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden hover:border-[#D4AF37]/60 hover:shadow-md transition-all duration-300 flex flex-col justify-between h-full p-3 space-y-3 relative">
-                      {/* Cover Image */}
-                      <div className="relative aspect-[3/4] rounded-xl overflow-hidden bg-stone-100 border border-stone-200">
-                        <SafeImage
-                          src={story.coverImage || "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=600&auto=format&fit=crop"}
-                          alt={story.title}
-                          fill
-                          className="object-cover group-hover:scale-105 transition-transform duration-700"
-                        />
-
-                        {/* Bookmark Button */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            toggleBookmark(story.id);
-                          }}
-                          className={`absolute top-2 right-2 p-1.5 rounded-lg backdrop-blur-md transition-all ${
-                            bookmarked
-                              ? "bg-[#D4AF37] text-stone-950 font-bold shadow-xs"
-                              : "bg-stone-900/60 text-stone-200 hover:bg-stone-900/90"
-                          }`}
-                          aria-label="Bookmark"
-                        >
-                          <Bookmark
-                            className={`w-3.5 h-3.5 ${
-                              bookmarked ? "fill-stone-950 text-stone-950" : ""
-                            }`}
-                          />
-                        </button>
-
-                        {/* Audio Tag if available */}
-                        {story.hasAudioNarration && (
-                          <div className="absolute top-2 left-2 bg-emerald-600/90 text-white p-1 rounded-md shadow-xs">
-                            <Volume2 className="w-3 h-3" />
-                          </div>
-                        )}
-
-                        {/* Genre Tag */}
-                        <div className="absolute bottom-2 left-2">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider backdrop-blur-md ${getGenreBadgeClass(
-                              story.mainGenre || "Folklore"
-                            )}`}
-                          >
-                            {story.mainGenre || "Folklore"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Content Details */}
-                      <div className="space-y-1 flex-1">
-                        <h3 className="text-sm font-bold text-stone-900 group-hover:text-[#B8860B] transition-colors line-clamp-1 font-serif">
-                          {story.title}
-                        </h3>
-                        <p className="text-[11px] text-stone-500 font-medium truncate">
-                          {story.authorPenName || story.authorName || "Storyteller"}
-                        </p>
-                        {story.tradition && (
-                          <p className="text-[10px] text-amber-800 font-semibold truncate">
-                            {story.tradition}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Stats footer */}
-                      <div className="flex items-center justify-between text-[11px] text-stone-500 font-medium pt-2 border-t border-stone-100">
-                        <span className="flex items-center gap-1">
-                          <Eye className="w-3 h-3 text-stone-400" />
-                          {story.readsCount || 0}
-                        </span>
-                        <span className="flex items-center gap-1 text-stone-600">
-                          <Clock className="w-3 h-3 text-stone-400" />
-                          {story.estimatedReadTime || 5}m
-                        </span>
-                        <span className="flex items-center gap-1 text-rose-600 font-semibold">
-                          <Heart className="w-3 h-3 fill-rose-500 text-rose-500" />
-                          {story.likesCount || 0}
-                        </span>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Load More Button */}
-          {feedPage < feedTotalPages && !feedLoading && (
-            <div className="pt-6 text-center">
-              <Button
-                type="button"
-                onClick={handleLoadMore}
-                disabled={isLoadingMore}
-                variant="outline"
-                className="rounded-2xl px-6 py-5 border-stone-300 font-bold text-xs hover:bg-stone-50 shadow-xs"
-              >
-                {isLoadingMore ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Loading more manuscripts...
-                  </>
-                ) : (
-                  <>Load More Manuscripts ({feedTotal - feedStories.length} remaining)</>
-                )}
-              </Button>
-            </div>
-          )}
-        </section>
       </div>
     </AuthGuard>
   );
