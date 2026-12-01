@@ -84,6 +84,8 @@ export interface TopAuthor {
   reads?: string;
   storiesCount?: number;
   bio?: string;
+  traditionSpecialty?: string;
+  isFollowing?: boolean;
 }
 
 /**
@@ -442,14 +444,15 @@ export async function getTopAuthors(): Promise<TopAuthor[]> {
         name,
         username: author.username || "",
         penName: author.penName || name,
-        avatarUrl: author.avatarUrl || author.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=300&auto=format&fit=crop",
-        avatar: author.avatarUrl || author.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=300&auto=format&fit=crop",
+        avatarUrl: author.avatarUrl || author.avatar || author.photoURL || "",
+        avatar: author.avatarUrl || author.avatar || author.photoURL || "",
         followersCount: Number(author.followersCount || 0),
         readsCount: totalReads,
         totalReads,
         reads: `${totalReads} Reads`,
-        storiesCount: Number(author.storiesCount || 0),
+        storiesCount: Number(author.storiesCount ?? author.writingStats?.storiesPublished ?? 0),
         bio: author.bio || "",
+        traditionSpecialty: author.traditionSpecialty || "",
       };
     });
   } catch (error) {

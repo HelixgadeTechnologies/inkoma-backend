@@ -1,7 +1,11 @@
 import { apiClient } from "@/src/services/api";
 import { Story } from "@/types";
 import { normalizeStory } from "@/src/services/storyService";
-import { TopAuthor } from "@/src/services/userService";
+import {
+  getTopAuthors,
+  getUserPublicProfile,
+  TopAuthor,
+} from "@/src/services/userService";
 
 export interface HomeFeedData {
   featured: Story[];
@@ -11,10 +15,35 @@ export interface HomeFeedData {
   topAuthors: TopAuthor[];
 }
 
+function normalizeAuthorRecord(a: any, idx: number): TopAuthor {
+  const avatar = a.avatarUrl || a.avatar || a.photoURL || "";
+  const totalReads = Number(a.totalReads ?? a.readsCount ?? a.writingStats?.totalReads ?? 0);
+  const storiesCount = Number(a.storiesCount ?? a.writingStats?.storiesPublished ?? 0);
+  const name = a.penName || a.displayName || a.name || a.username || "Storyteller";
+
+  return {
+    id: String(a._id || a.id || `author-${idx}`),
+    rank: idx + 1,
+    name,
+    username: a.username || "",
+    penName: a.penName || a.displayName || a.name || "",
+    avatarUrl: avatar,
+    avatar,
+    followersCount: Number(a.followersCount ?? 0),
+    readsCount: totalReads,
+    totalReads,
+    reads: `${totalReads} Reads`,
+    storiesCount,
+    bio: a.bio || "",
+    traditionSpecialty: a.traditionSpecialty || "",
+    isFollowing: Boolean(a.isFollowing),
+  };
+}
+
 /**
  * 1. Home / Landing Page Feed (GET /api/v1/stories/feed/home) — Public
- * Returns curated payload in a single network request:
- * featured, recommended, newReleases, recentlyUpdated, and topAuthors.
+ * Returns curated payload in a single network request and enriches authors
+ * with their live database profile stats from GET /api/v1/users/profile/:username.
  */
 export async function getHomeFeed(): Promise<HomeFeedData> {
   try {
@@ -26,35 +55,58 @@ export async function getHomeFeed(): Promise<HomeFeedData> {
       return list.map(normalizeStory);
     };
 
-    const normalizeAuthors = (list: any): TopAuthor[] => {
-      if (!Array.isArray(list)) return [];
-      return list.map((a: any, idx: number) => ({
-        id: String(a._id || a.id || `author-${idx}`),
-        rank: idx + 1,
-        name: a.displayName || a.name || a.penName || a.username || "Storyteller",
-        username: a.username || "",
-        penName: a.penName || a.displayName || a.name,
-        avatarUrl:
-          a.avatarUrl ||
-          a.avatar ||
-          a.photoURL ||
-          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200",
-        avatar: a.avatarUrl || a.avatar,
-        followersCount: Number(a.followersCount || 0),
-        readsCount: Number(a.readsCount || a.totalReads || 0),
-        totalReads: Number(a.totalReads || a.readsCount || 0),
-        reads: `${Number(a.totalReads || a.readsCount || 0)} Reads`,
-        storiesCount: Number(a.storiesCount || 0),
-        bio: a.bio || "Storyteller preserving African oral lore.",
-      }));
-    };
+    const rawAuthors = Array.isArray(data.topAuthors) ? data.topAuthors : [];
+    let topAuthors: TopAuthor[] = rawAuthors.map(normalizeAuthorRecord);
+
+    if (topAuthors.length === 0) {
+      topAuthors = await getTopAuthors();
+    }
+
+    // Enrich each author with full database profile details (storiesPublished, followersCount, bio, avatarUrl)
+    if (topAuthors.length > 0) {
+      const enrichedResults = await Promise.allSettled(
+        topAuthors.map(async (author) => {
+          if (!author.username) return author;
+          const publicData = await getUserPublicProfile(author.username);
+          if (!publicData?.profile) return author;
+
+          const p = publicData.profile;
+          const resolvedAvatar = p.avatarUrl || author.avatarUrl || "";
+          const resolvedStoriesCount =
+            p.writingStats?.storiesPublished ?? author.storiesCount ?? 0;
+          const resolvedReads = p.writingStats?.totalReads ?? author.totalReads ?? 0;
+
+          return {
+            ...author,
+            id: p.id || author.id,
+            name: p.penName || p.displayName || author.name,
+            username: p.username || author.username,
+            penName: p.penName || author.penName,
+            avatarUrl: resolvedAvatar,
+            avatar: resolvedAvatar,
+            followersCount: p.followersCount ?? author.followersCount ?? 0,
+            storiesCount: resolvedStoriesCount,
+            totalReads: resolvedReads,
+            readsCount: resolvedReads,
+            reads: `${resolvedReads} Reads`,
+            bio: p.bio || author.bio || "",
+            traditionSpecialty: p.traditionSpecialty || author.traditionSpecialty || "",
+            isFollowing: publicData.isFollowing,
+          };
+        })
+      );
+
+      topAuthors = enrichedResults.map((result, idx) =>
+        result.status === "fulfilled" ? result.value : topAuthors[idx]
+      );
+    }
 
     return {
       featured: normalizeList(data.featured),
       recommended: normalizeList(data.recommended),
       newReleases: normalizeList(data.newReleases),
       recentlyUpdated: normalizeList(data.recentlyUpdated),
-      topAuthors: normalizeAuthors(data.topAuthors),
+      topAuthors,
     };
   } catch (error) {
     console.warn("[HomeFeedService] Failed to fetch home feed:", error);

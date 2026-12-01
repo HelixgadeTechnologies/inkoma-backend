@@ -19,6 +19,19 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getHomeFeed } from "@/src/services/homeFeedService";
+import {
+  followStoryteller,
+  unfollowStoryteller,
+  TopAuthor,
+} from "@/src/services/userService";
+
+function getAuthorInitials(name: string): string {
+  const parts = (name || "S").trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return (parts[0]?.slice(0, 2) || "ST").toUpperCase();
+}
 
 // SafeImage component to guarantee NO broken image displays
 function SafeImage({
@@ -74,7 +87,7 @@ export default function HomePage() {
   const [recommendedStories, setRecommendedStories] = React.useState<any[]>([]);
   const [newReleases, setNewReleases] = React.useState<any[]>([]);
   const [recentlyUpdated, setRecentlyUpdated] = React.useState<any[]>([]);
-  const [topAuthors, setTopAuthors] = React.useState<any[]>([]);
+  const [topAuthors, setTopAuthors] = React.useState<TopAuthor[]>([]);
   const [feedLoading, setFeedLoading] = React.useState(true);
 
   React.useEffect(() => {
@@ -91,9 +104,7 @@ export default function HomePage() {
               genre: (s.mainGenre || "FOLKLORE").toUpperCase(),
               badgeColor: "bg-[#6B3254] text-white",
               author: s.authorPenName || s.authorName || "Storyteller",
-              authorAvatar:
-                s.authorAvatar ||
-                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200&auto=format&fit=crop",
+              authorAvatar: s.authorAvatar || "",
               blurb: s.synopsis || "An ancestral journey through folklore.",
               views: `${s.readsCount || 0}`,
               likes: `${s.likesCount || 0}`,
@@ -148,19 +159,13 @@ export default function HomePage() {
                 "https://images.unsplash.com/photo-1547471080-7cc2caa01a7e?q=80&w=400&auto=format&fit=crop",
             }))
           );
-          setTopAuthors(
-            (feed.topAuthors || []).map((a) => ({
-              id: a.id,
-              username: a.username,
-              name: a.name,
-              avatar:
-                a.avatarUrl ||
-                a.avatar ||
-                "https://images.unsplash.com/photo-1517841905240-472988babdf9?q=80&w=300&auto=format&fit=crop",
-              followers: `${a.followersCount || 0} Followers`,
-              stories: `${a.storiesCount || 0} Stories`,
-            }))
-          );
+          const loadedAuthors = feed.topAuthors || [];
+          setTopAuthors(loadedAuthors);
+          const initialFollows: Record<string, boolean> = {};
+          loadedAuthors.forEach((a) => {
+            if (a.id) initialFollows[a.id] = Boolean(a.isFollowing);
+          });
+          setFollowedAuthors(initialFollows);
         }
       } catch (err) {
         console.warn("[HomePage] Failed to fetch home feed:", err);
@@ -196,10 +201,32 @@ export default function HomePage() {
     setBookmarked((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const toggleFollow = (id: string, e: React.MouseEvent) => {
+  const toggleFollow = async (id: string, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setFollowedAuthors((prev) => ({ ...prev, [id]: !prev[id] }));
+
+    if (!isAuthenticated) {
+      router.push("/login?redirect=/");
+      return;
+    }
+
+    const currentlyFollowing = Boolean(followedAuthors[id]);
+    setFollowedAuthors((prev) => ({ ...prev, [id]: !currentlyFollowing }));
+
+    try {
+      const result = currentlyFollowing
+        ? await unfollowStoryteller(id)
+        : await followStoryteller(id);
+      if (typeof result.followersCount === "number") {
+        setTopAuthors((prev) =>
+          prev.map((a) =>
+            a.id === id ? { ...a, followersCount: result.followersCount } : a
+          )
+        );
+      }
+    } catch {
+      setFollowedAuthors((prev) => ({ ...prev, [id]: currentlyFollowing }));
+    }
   };
 
   if (isAuthenticated && !loading) {
@@ -407,14 +434,20 @@ export default function HomePage() {
                                         </h3>
 
                                             <div className="flex items-center gap-2">
-                                              <div className="relative w-5 h-5 rounded-full overflow-hidden shrink-0 border border-stone-200">
-                                                <SafeImage
-                                                  src={story.authorAvatar}
-                                                  alt={story.author}
-                                                  fill
-                                                  className="object-cover"
-                                                />
-                                              </div>
+                                              {story.authorAvatar ? (
+                                                <div className="relative w-5 h-5 rounded-full overflow-hidden shrink-0 border border-stone-200">
+                                                  <SafeImage
+                                                    src={story.authorAvatar}
+                                                    alt={story.author}
+                                                    fill
+                                                    className="object-cover"
+                                                  />
+                                                </div>
+                                              ) : (
+                                                <div className="w-5 h-5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center text-[9px] font-bold text-[#9A7B0C] shrink-0">
+                                                  {getAuthorInitials(story.author)}
+                                                </div>
+                                              )}
                                               <span className="text-xs font-medium text-stone-700 truncate">{story.author}</span>
                                             </div>
 
@@ -816,7 +849,7 @@ export default function HomePage() {
               </button>
             </div>
             <Link
-              href="/explore?tab=authors"
+              href="/browse"
               className="text-xs sm:text-sm font-semibold text-[#B8860B] hover:text-[#9A7B0C] flex items-center gap-0.5"
             >
               <span>View all</span>
@@ -826,70 +859,83 @@ export default function HomePage() {
         </div>
 
         {/* Sideways scroll track for author cards */}
-              {
-                feedLoading?(
-          <div className = "flex items-stretch gap-3 overflow-hidden py-1" >
-                  {
-                    [1, 2, 3].map((i) => (
-                      <div
-                          key={i}
-                          className="w-[270px] sm:w-[310px] h-20 bg-stone-100 rounded-2xl animate-pulse border border-stone-200 shrink-0"
+        {feedLoading ? (
+          <div className="flex items-stretch gap-3 overflow-hidden py-1">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="w-[270px] sm:w-[310px] h-20 bg-stone-100 rounded-2xl animate-pulse border border-stone-200 shrink-0"
               />
             ))}
-                        </div>
-                        ) : topAuthors.length === 0 ? (
-                        <div className="w-full py-8 text-center text-xs text-stone-500 bg-white rounded-2xl border border-stone-200">
-                          Author leaderboards are updating. Explore storytellers to follow!
-                        </div>
-                        ) : (
-                        <div
-                          ref={topAuthorsRef}
-                          className="flex items-stretch gap-3 sm:gap-4 overflow-x-auto pb-3 pt-1 scrollbar-none snap-x snap-mandatory scroll-smooth -mx-4 px-4 sm:mx-0 sm:px-0"
-                        >
-                          {topAuthors.map((author) => {
-                            const isFollowing = followedAuthors[author.id];
-                            return (
-                              <div
-                                key={author.id}
-                                className="w-[270px] sm:w-[310px] shrink-0 snap-start bg-white border border-stone-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 shadow-xs hover:border-[#D4AF37]/50 transition-all"
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden shrink-0 border border-stone-200">
-                                    <SafeImage
-                                      src={author.avatar}
-                                      alt={author.name}
-                                      fill
-                                      className="object-cover"
-                                    />
-                                  </div>
+          </div>
+        ) : topAuthors.length === 0 ? (
+          <div className="w-full py-8 text-center text-xs text-stone-500 bg-white rounded-2xl border border-stone-200">
+            No authors found in the database yet.
+          </div>
+        ) : (
+          <div
+            ref={topAuthorsRef}
+            className="flex items-stretch gap-3 sm:gap-4 overflow-x-auto pb-3 pt-1 scrollbar-none snap-x snap-mandatory scroll-smooth -mx-4 px-4 sm:mx-0 sm:px-0"
+          >
+            {topAuthors.map((author) => {
+              const isFollowing = Boolean(followedAuthors[author.id]);
+              const avatarSrc = author.avatarUrl || author.avatar || "";
+              const followersCount = author.followersCount ?? 0;
+              const storiesCount = author.storiesCount ?? 0;
+              const profileHref = author.username
+                ? `/profile/${encodeURIComponent(author.username)}`
+                : `/profile/${encodeURIComponent(author.id)}`;
 
-                                    <div className="min-w-0">
-                                      <h3 className="text-sm font-bold font-serif text-stone-900 truncate">
-                                        {author.name}
-                                      </h3>
-                                      <p className="text-xs text-stone-500 truncate mt-0.5">
-                                        {author.followers} <span className="text-stone-300 mx-1">|</span> {author.stories}
-                                      </p>
-                                    </div>
-                                  </div>
+              return (
+                <div
+                  key={author.id}
+                  className="w-[285px] sm:w-[320px] shrink-0 snap-start bg-white border border-stone-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 shadow-xs hover:border-[#D4AF37]/50 transition-all"
+                >
+                  <Link href={profileHref} className="flex items-center gap-3 min-w-0 group">
+                    {avatarSrc ? (
+                      <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden shrink-0 border border-stone-200">
+                        <SafeImage
+                          src={avatarSrc}
+                          alt={author.name}
+                          fill
+                          className="object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-xs sm:text-sm font-extrabold text-[#9A7B0C] shrink-0">
+                        {getAuthorInitials(author.name)}
+                      </div>
+                    )}
 
-                                    < Button
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold font-serif text-stone-900 group-hover:text-[#B8860B] transition-colors truncate">
+                        {author.penName || author.name}
+                      </h3>
+                      <p className="text-xs text-stone-500 truncate mt-0.5">
+                        {followersCount} {followersCount === 1 ? "Follower" : "Followers"}
+                        <span className="text-stone-300 mx-1">|</span>
+                        {storiesCount} {storiesCount === 1 ? "Story" : "Stories"}
+                      </p>
+                    </div>
+                  </Link>
+
+                  <Button
                     type="button"
-                                  onClick={(e) => toggleFollow(author.id, e)}
-                                  className={`text-xs font-bold px-5 py-2 rounded-xl transition-all shrink-0 ${isFollowing
-                                      ? "bg-stone-100 text-stone-700 hover:bg-stone-200"
-                                      : "bg-[#E5A93C] hover:bg-[#d6982b] text-stone-950 shadow-xs"
-                                    }`}
+                    onClick={(e) => toggleFollow(author.id, e)}
+                    className={`text-xs font-bold px-4 py-2 rounded-xl transition-all shrink-0 ${
+                      isFollowing
+                        ? "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                        : "bg-[#E5A93C] hover:bg-[#d6982b] text-stone-950 shadow-xs"
+                    }`}
                   >
-                        {isFollowing ? "Following" : "Follow"}
-                      </Button>
+                    {isFollowing ? "Following" : "Follow"}
+                  </Button>
                 </div>
-        );
+              );
             })}
+          </div>
+        )}
+      </section>
     </div>
-  )
-}
-      </section >
-    </div >
   );
 }
