@@ -9,11 +9,13 @@ import {
   loginWithGoogle,
   logoutUser,
   getUserProfile,
+  getStoredUserProfile,
   updateUserProfileDoc,
   onAuthChange,
   sendVerificationEmail,
   checkEmailVerification,
 } from "@/src/services/authService";
+import { getAuthToken } from "@/src/services/api";
 
 export interface AuthContextType {
   user: AuthUser | null;
@@ -23,14 +25,16 @@ export interface AuthContextType {
   emailVerified: boolean;
   loginWithEmail: (
     email: string,
-    pass: string
+    pass: string,
+    rememberMe?: boolean
   ) => Promise<{ user: AuthUser | null; profile: FirestoreUserData | null }>;
   signupWithEmail: (
     email: string,
     pass: string,
     displayName: string,
-    role?: "author" | "reader"
-  ) => Promise<void>;
+    role?: "author" | "reader",
+    penName?: string
+  ) => Promise<{ user: AuthUser | null; profile: FirestoreUserData }>;
   loginWithGoogleProvider: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (data: Partial<FirestoreUserData>) => Promise<void>;
@@ -48,35 +52,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Initialize auth listener
   useEffect(() => {
     const unsubscribe = onAuthChange(async (authUser) => {
-      if (authUser) {
+      if (authUser && getAuthToken()) {
         setUser(authUser);
+        const cachedProfile = getStoredUserProfile();
+        if (cachedProfile) setProfile(cachedProfile);
         const userDoc = await getUserProfile(authUser.uid);
-        setProfile(userDoc);
-      } else {
-        // Check local storage fallback
-        if (typeof window !== "undefined") {
-          const storedAuth = localStorage.getItem("inkoma_authenticated");
-          if (storedAuth === "true") {
-            const storedProfile = localStorage.getItem("inkoma_user_profile");
-            if (storedProfile) {
-              try {
-                const parsed = JSON.parse(storedProfile);
-                setProfile(parsed);
-                setUser({
-                  uid: parsed.uid || parsed.id || "",
-                  id: parsed.uid || parsed.id || "",
-                  email: parsed.email || "",
-                  displayName: parsed.displayName || "Storyteller",
-                  photoURL: parsed.photoURL || "",
-                  emailVerified: Boolean(parsed.emailVerified),
-                });
-              } catch {}
-            }
-          } else {
-            setUser(null);
-            setProfile(null);
-          }
+        if (getAuthToken()) {
+          setProfile(userDoc);
+        } else {
+          setUser(null);
+          setProfile(null);
         }
+      } else {
+        setUser(null);
+        setProfile(null);
       }
       setLoading(false);
     });
@@ -84,12 +73,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, []);
 
-  const loginWithEmail = useCallback(async (email: string, pass: string) => {
+  const loginWithEmail = useCallback(async (email: string, pass: string, rememberMe = true) => {
     setLoading(true);
     try {
-      const result = await loginUser(email, pass);
-      if (result.user) setUser(result.user);
-      if (result.profile) setProfile(result.profile);
+      const result = await loginUser(email, pass, rememberMe);
+      if (getAuthToken()) {
+        if (result.user) setUser(result.user);
+        if (result.profile) setProfile(result.profile);
+      }
       return result;
     } finally {
       setLoading(false);
@@ -101,13 +92,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email: string,
       pass: string,
       displayName: string,
-      role: "author" | "reader" = "author"
+      role: "author" | "reader" = "author",
+      penName?: string
     ) => {
       setLoading(true);
       try {
-        const result = await signUpUser(email, pass, displayName, role);
-        if (result.user) setUser(result.user);
-        if (result.profile) setProfile(result.profile);
+        const result = await signUpUser(email, pass, displayName, role, penName);
+        if (getAuthToken()) {
+          if (result.user) setUser(result.user);
+          if (result.profile) setProfile(result.profile);
+        }
+        return result;
       } finally {
         setLoading(false);
       }

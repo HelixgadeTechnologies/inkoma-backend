@@ -1,5 +1,10 @@
-import { apiClient, setAuthToken, clearAuthToken, getAuthToken } from "@/src/services/api";
-import { UserProfile } from "@/types";
+import {
+  apiClient,
+  setAuthToken,
+  clearAuthToken,
+  getAuthToken,
+  AUTH_CLEARED_EVENT,
+} from "@/src/services/api";
 
 export interface AuthUser {
   uid: string;
@@ -15,6 +20,7 @@ export interface AuthUser {
 
 export interface FirestoreUserData {
   uid: string;
+  username?: string;
   displayName: string;
   email: string;
   photoURL?: string;
@@ -24,6 +30,9 @@ export interface FirestoreUserData {
   traditionSpecialty?: string;
   role: "author" | "reader" | "writer" | "storyteller";
   favoriteGenres?: string[];
+  followersCount?: number;
+  followingCount?: number;
+  badges?: unknown[];
   emailVerified?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -31,9 +40,15 @@ export interface FirestoreUserData {
 
 export type UserData = FirestoreUserData;
 
+const AUTH_FLAG_KEY = "inkoma_authenticated";
+const AUTH_USER_KEY = "inkoma_auth_user";
+const USER_PROFILE_KEY = "inkoma_user_profile";
+const PENDING_PEN_NAME_KEY = "inkoma_pending_pen_name";
+
 // Auth state subscribers
 type AuthListener = (user: AuthUser | null) => void;
 const listeners: Set<AuthListener> = new Set();
+let authClearListenerAttached = false;
 
 function notifyListeners(user: AuthUser | null) {
   listeners.forEach((listener) => {
@@ -45,25 +60,163 @@ function notifyListeners(user: AuthUser | null) {
   });
 }
 
+function attachGlobalAuthClearListener() {
+  if (typeof window === "undefined" || authClearListenerAttached) return;
+  authClearListenerAttached = true;
+  window.addEventListener(AUTH_CLEARED_EVENT, () => {
+    notifyListeners(null);
+  });
+}
+
+function readStoredItem(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(key) ?? sessionStorage.getItem(key);
+}
+
+function getActiveStorage(rememberMe?: boolean): Storage | null {
+  if (typeof window === "undefined") return null;
+  if (rememberMe === true) return localStorage;
+  if (rememberMe === false) return sessionStorage;
+  if (localStorage.getItem("inkoma_auth_token")) return localStorage;
+  if (sessionStorage.getItem("inkoma_auth_token")) return sessionStorage;
+  return localStorage;
+}
+
+function clearStoredSessionKeys() {
+  if (typeof window === "undefined") return;
+  clearAuthToken(false);
+  [localStorage, sessionStorage].forEach((store) => {
+    store.removeItem(AUTH_FLAG_KEY);
+    store.removeItem(AUTH_USER_KEY);
+    store.removeItem(USER_PROFILE_KEY);
+  });
+}
+
 export function getCurrentAuthUser(): AuthUser | null {
   if (typeof window === "undefined") return null;
   const token = getAuthToken();
   if (!token) return null;
   try {
-    const raw = localStorage.getItem("inkoma_auth_user");
+    const raw = readStoredItem(AUTH_USER_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-function persistSession(user: AuthUser, profile: FirestoreUserData, token?: string) {
+export function getStoredUserProfile(): FirestoreUserData | null {
+  if (typeof window === "undefined") return null;
+  if (!getAuthToken()) return null;
+  try {
+    const raw = readStoredItem(USER_PROFILE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistSession(
+  user: AuthUser,
+  profile: FirestoreUserData,
+  token?: string,
+  rememberMe = true
+) {
   if (typeof window === "undefined") return;
-  if (token) setAuthToken(token);
-  localStorage.setItem("inkoma_authenticated", "true");
-  localStorage.setItem("inkoma_auth_user", JSON.stringify(user));
-  localStorage.setItem("inkoma_user_profile", JSON.stringify(profile));
+  // Never mark a user as authenticated without a real JWT token
+  if (!token) {
+    clearStoredSessionKeys();
+    return;
+  }
+
+  setAuthToken(token, rememberMe);
+  const targetStorage = rememberMe ? localStorage : sessionStorage;
+  const otherStorage = rememberMe ? sessionStorage : localStorage;
+
+  otherStorage.removeItem(AUTH_FLAG_KEY);
+  otherStorage.removeItem(AUTH_USER_KEY);
+  otherStorage.removeItem(USER_PROFILE_KEY);
+
+  targetStorage.setItem(AUTH_FLAG_KEY, "true");
+  targetStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+  targetStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
   notifyListeners(user);
+}
+
+function extractAuthPayload(
+  res: any,
+  fallbackEmail: string,
+  fallbackName: string,
+  fallbackRole: FirestoreUserData["role"],
+  defaultVerified: boolean
+): { token: string; authUser: AuthUser; profile: FirestoreUserData } {
+  const dataObj = res?.data || res || {};
+  const token: string = dataObj.token || res?.token || res?.accessToken || "";
+  const rawUser = dataObj.user || res?.user || res?.profile || {};
+  const uid = String(rawUser.id || rawUser._id || rawUser.uid || "");
+
+  const resolvedVerified =
+    rawUser.emailVerified !== undefined
+      ? Boolean(rawUser.emailVerified)
+      : rawUser.isEmailVerified !== undefined
+        ? Boolean(rawUser.isEmailVerified)
+        : rawUser.isVerified !== undefined
+          ? Boolean(rawUser.isVerified)
+          : defaultVerified;
+
+  const displayName =
+    rawUser.name || rawUser.displayName || rawUser.penName || fallbackName || "Storyteller";
+  const email = rawUser.email || fallbackEmail;
+  const photoURL = rawUser.avatarUrl || rawUser.avatar || rawUser.photoURL || "";
+
+  const authUser: AuthUser = {
+    uid,
+    id: uid,
+    displayName,
+    email,
+    photoURL,
+    emailVerified: resolvedVerified,
+    metadata: {
+      creationTime: rawUser.createdAt || new Date().toISOString(),
+    },
+  };
+
+  const profile: FirestoreUserData = {
+    uid,
+    username: rawUser.username,
+    displayName,
+    email,
+    photoURL,
+    bio: rawUser.bio || "",
+    penName: rawUser.penName || "",
+    role: rawUser.role || fallbackRole,
+    country: rawUser.country,
+    traditionSpecialty: rawUser.traditionSpecialty,
+    favoriteGenres: Array.isArray(rawUser.favoriteGenres) ? rawUser.favoriteGenres : undefined,
+    followersCount: rawUser.followersCount,
+    followingCount: rawUser.followingCount,
+    badges: Array.isArray(rawUser.badges) ? rawUser.badges : undefined,
+    emailVerified: resolvedVerified,
+    createdAt: rawUser.createdAt || new Date().toISOString(),
+    updatedAt: rawUser.updatedAt || new Date().toISOString(),
+  };
+
+  return { token, authUser, profile };
+}
+
+async function syncPendingPenNameIfAny(profile: FirestoreUserData): Promise<FirestoreUserData> {
+  if (typeof window === "undefined") return profile;
+  const pendingPenName = sessionStorage.getItem(PENDING_PEN_NAME_KEY);
+  if (!pendingPenName) return profile;
+
+  sessionStorage.removeItem(PENDING_PEN_NAME_KEY);
+  if (profile.penName) return profile;
+
+  try {
+    await updateUserProfileDoc(profile.uid, { penName: pendingPenName });
+    return { ...profile, penName: pendingPenName };
+  } catch {
+    return profile;
+  }
 }
 
 /**
@@ -81,50 +234,39 @@ export async function verifyEmailWithOtp(
     otp: cleanOtp,
   });
 
-  const dataObj = res.data || res;
-  const token = dataObj.token || res.token || res.accessToken || "";
-  const rawUser = dataObj.user || res.user || res.profile || {};
-  const uid = rawUser.id || rawUser._id || rawUser.uid || `user-${Date.now()}`;
+  const { token, authUser, profile: extractedProfile } = extractAuthPayload(
+    res,
+    cleanEmail,
+    "Storyteller",
+    "author",
+    true
+  );
 
-  const authUser: AuthUser = {
-    uid,
-    id: uid,
-    displayName: rawUser.name || rawUser.displayName || "Storyteller",
-    email: rawUser.email || cleanEmail,
-    photoURL: rawUser.avatarUrl || rawUser.photoURL || "",
-    emailVerified: true,
-    metadata: {
-      creationTime: rawUser.createdAt || new Date().toISOString(),
-    },
-  };
+  if (token) {
+    persistSession(authUser, extractedProfile, token, true);
+    const updatedProfile = await syncPendingPenNameIfAny(extractedProfile);
+    if (updatedProfile !== extractedProfile) {
+      persistSession(authUser, updatedProfile, token, true);
+    }
+    return { user: authUser, profile: updatedProfile };
+  }
 
-  const profile: FirestoreUserData = {
-    uid,
-    displayName: authUser.displayName,
-    email: authUser.email,
-    photoURL: authUser.photoURL,
-    bio: rawUser.bio || "",
-    role: rawUser.role || "author",
-    emailVerified: true,
-    createdAt: rawUser.createdAt || new Date().toISOString(),
-    updatedAt: rawUser.updatedAt || new Date().toISOString(),
-  };
-
-  persistSession(authUser, profile, token);
-  return { user: authUser, profile };
+  return { user: authUser, profile: extractedProfile };
 }
 
 /**
  * Resend email confirmation OTP via backend
  */
-export async function resendVerificationOtp(email: string): Promise<{ success: boolean; message: string }> {
+export async function resendVerificationOtp(
+  email: string
+): Promise<{ success: boolean; message: string }> {
   const cleanEmail = email.trim().toLowerCase();
   const res = await apiClient.post<any>("/auth/resend-verification-otp", {
     email: cleanEmail,
   });
   return {
     success: true,
-    message: res.message || "A new verification code was dispatched to your email.",
+    message: res?.message || "A new verification code was dispatched to your email.",
   };
 }
 
@@ -135,9 +277,7 @@ export async function sendVerificationEmail(targetUser?: AuthUser | null): Promi
   const targetEmail = targetUser?.email;
   if (!targetEmail) return;
   try {
-    await apiClient.post("/auth/resend-verification-otp", {
-      email: targetEmail.trim().toLowerCase(),
-    });
+    await resendVerificationOtp(targetEmail);
   } catch (err) {
     console.warn("[AuthService] Verification email request notice:", err);
   }
@@ -163,10 +303,12 @@ export async function signUpUser(
   email: string,
   password: string,
   displayName: string,
-  role: "author" | "reader" = "author"
+  role: "author" | "reader" = "author",
+  penName?: string
 ): Promise<{ user: AuthUser | null; profile: FirestoreUserData }> {
   const cleanName = (displayName || "").trim() || "Storyteller";
   const cleanEmail = (email || "").trim().toLowerCase();
+  const cleanPenName = (penName || "").trim();
 
   if (cleanName.length < 2) {
     throw new Error("Name must be at least 2 characters long.");
@@ -191,42 +333,41 @@ export async function signUpUser(
   }
 
   try {
-    const res = await apiClient.post<any>("/auth/register", {
+    const payload: Record<string, string> = {
       name: cleanName,
       email: cleanEmail,
       password,
-    });
-
-    const dataObj = res.data || res;
-    const token = dataObj.token || res.token || res.accessToken || "";
-    const rawUser = dataObj.user || res.user || res.profile || {};
-    const uid = rawUser.id || rawUser._id || rawUser.uid || `user-${Date.now()}`;
-
-    const authUser: AuthUser = {
-      uid,
-      id: uid,
-      displayName: rawUser.name || displayName || rawUser.displayName || "Storyteller",
-      email,
-      photoURL: rawUser.avatarUrl || rawUser.photoURL || "",
-      emailVerified: Boolean(rawUser.emailVerified),
-      metadata: {
-        creationTime: rawUser.createdAt || new Date().toISOString(),
-      },
     };
+    if (cleanPenName) {
+      payload.penName = cleanPenName;
+    }
 
-    const profile: FirestoreUserData = {
-      uid,
-      displayName: authUser.displayName,
-      email: authUser.email,
-      photoURL: authUser.photoURL,
-      bio: rawUser.bio || "",
-      role: rawUser.role || role,
-      emailVerified: authUser.emailVerified,
-      createdAt: rawUser.createdAt || new Date().toISOString(),
-      updatedAt: rawUser.updatedAt || new Date().toISOString(),
-    };
+    const res = await apiClient.post<any>("/auth/register", payload);
 
-    persistSession(authUser, profile, token);
+    const { token, authUser, profile } = extractAuthPayload(
+      res,
+      cleanEmail,
+      cleanName,
+      role,
+      false
+    );
+
+    if (cleanPenName && typeof window !== "undefined") {
+      sessionStorage.setItem(PENDING_PEN_NAME_KEY, cleanPenName);
+    }
+
+    if (token) {
+      persistSession(authUser, profile, token, true);
+      const updatedProfile = await syncPendingPenNameIfAny(profile);
+      if (updatedProfile !== profile) {
+        persistSession(authUser, updatedProfile, token, true);
+      }
+      return { user: authUser, profile: updatedProfile };
+    }
+
+    // Registration succeeded without a token (awaiting email OTP verification)
+    clearStoredSessionKeys();
+    notifyListeners(null);
     return { user: authUser, profile };
   } catch (error) {
     console.error("[AuthService] Sign-up failed:", error);
@@ -239,44 +380,41 @@ export async function signUpUser(
  */
 export async function loginUser(
   email: string,
-  password: string
+  password: string,
+  rememberMe = true
 ): Promise<{ user: AuthUser | null; profile: FirestoreUserData | null }> {
+  const cleanEmail = (email || "").trim().toLowerCase();
+  if (!cleanEmail || !password) {
+    throw new Error("Email and password are required.");
+  }
+
   try {
-    const res = await apiClient.post<any>("/auth/login", { email, password });
+    const res = await apiClient.post<any>("/auth/login", {
+      email: cleanEmail,
+      password,
+    });
 
-    const dataObj = res.data || res;
-    const token = dataObj.token || res.token || res.accessToken || "";
-    const rawUser = dataObj.user || res.user || res.profile || {};
-    const uid = rawUser.id || rawUser._id || rawUser.uid || `user-${Date.now()}`;
+    const { token, authUser, profile } = extractAuthPayload(
+      res,
+      cleanEmail,
+      "Storyteller",
+      "author",
+      true
+    );
 
-    const authUser: AuthUser = {
-      uid,
-      id: uid,
-      displayName: rawUser.name || rawUser.displayName || "Storyteller",
-      email: rawUser.email || email,
-      photoURL: rawUser.avatarUrl || rawUser.photoURL || "",
-      emailVerified: rawUser.emailVerified ?? true,
-      metadata: {
-        creationTime: rawUser.createdAt || new Date().toISOString(),
-      },
-    };
+    if (!token) {
+      if (!authUser.emailVerified) {
+        return { user: authUser, profile };
+      }
+      throw new Error("Sign in succeeded, but no session token was returned by the server.");
+    }
 
-    const profile: FirestoreUserData = {
-      uid,
-      displayName: authUser.displayName,
-      email: authUser.email,
-      photoURL: authUser.photoURL,
-      bio: rawUser.bio || "",
-      role: rawUser.role || "author",
-      country: rawUser.country,
-      traditionSpecialty: rawUser.traditionSpecialty,
-      emailVerified: authUser.emailVerified,
-      createdAt: rawUser.createdAt || new Date().toISOString(),
-      updatedAt: rawUser.updatedAt || new Date().toISOString(),
-    };
-
-    persistSession(authUser, profile, token);
-    return { user: authUser, profile };
+    persistSession(authUser, profile, token, rememberMe);
+    const updatedProfile = await syncPendingPenNameIfAny(profile);
+    if (updatedProfile !== profile) {
+      persistSession(authUser, updatedProfile, token, rememberMe);
+    }
+    return { user: authUser, profile: updatedProfile };
   } catch (error) {
     console.error("[AuthService] Login failed:", error);
     throw error;
@@ -290,65 +428,34 @@ export async function loginWithGoogle(): Promise<{
   user: AuthUser | null;
   profile: FirestoreUserData | null;
 }> {
-  try {
-    const res = await apiClient.post<{
-      token?: string;
-      user?: any;
-      profile?: any;
-    }>("/auth/google");
-    const token = res.token || "";
-    const rawUser = res.user || res.profile || {};
-    const uid = rawUser.id || rawUser._id || rawUser.uid || `user-${Date.now()}`;
-
-    const authUser: AuthUser = {
-      uid,
-      id: uid,
-      displayName: rawUser.displayName || "Storyteller",
-      email: rawUser.email || "user@inkoma.app",
-      photoURL: rawUser.avatarUrl || rawUser.photoURL || "",
-      emailVerified: true,
-    };
-
-    const profile: FirestoreUserData = {
-      uid,
-      displayName: authUser.displayName,
-      email: authUser.email,
-      photoURL: authUser.photoURL,
-      bio: rawUser.bio || "",
-      role: rawUser.role || "author",
-      emailVerified: true,
-    };
-
-    persistSession(authUser, profile, token);
-    return { user: authUser, profile };
-  } catch (error) {
-    console.error("[AuthService] Google login failed:", error);
-    throw error;
-  }
+  throw new Error("Google sign-in is not yet enabled on the server. Please use email and password.");
 }
 
 /**
- * Request a 6-digit OTP for password recovery
+ * Request a 6-digit OTP for password recovery via backend
  */
-export async function sendPasswordResetOtp(email: string): Promise<{ success: boolean; message: string }> {
+export async function sendPasswordResetOtp(
+  email: string
+): Promise<{ success: boolean; message: string }> {
   const normalizedEmail = email.trim().toLowerCase();
-  const res = await fetch("/api/auth/forgot-password", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: normalizedEmail }),
+  const res = await apiClient.post<any>("/auth/forgot-password", {
+    email: normalizedEmail,
   });
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.success) {
-    throw new Error(data.message || "Failed to dispatch password recovery OTP.");
-  }
-  return { success: true, message: data.message };
+  return {
+    success: true,
+    message:
+      res?.message || `A 6-digit verification code has been dispatched to ${normalizedEmail}.`,
+  };
 }
 
 /**
  * Verify a 6-digit OTP for password recovery
  */
-export async function verifyPasswordResetOtp(email: string, otp: string): Promise<{ success: boolean; valid: boolean; message: string }> {
+export async function verifyPasswordResetOtp(
+  email: string,
+  otp: string
+): Promise<{ success: boolean; valid: boolean; message: string }> {
   const res = await fetch("/api/auth/verify-otp", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -363,94 +470,111 @@ export async function verifyPasswordResetOtp(email: string, otp: string): Promis
 }
 
 /**
- * Reset password using verified OTP and new password
+ * Reset password using verified OTP and new password via backend
  */
 export async function resetPasswordWithOtp(
   email: string,
   otp: string,
   newPassword: string
 ): Promise<{ success: boolean; message: string }> {
-  const res = await fetch("/api/auth/reset-password", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email: email.trim().toLowerCase(),
-      otp: otp.trim(),
-      newPassword,
-    }),
+  const res = await apiClient.post<any>("/auth/reset-password", {
+    email: email.trim().toLowerCase(),
+    otp: otp.trim(),
+    newPassword,
   });
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.success) {
-    throw new Error(data.message || "Failed to reset password.");
-  }
-  return { success: true, message: data.message };
+  return {
+    success: true,
+    message: res?.message || "Your password has been successfully reset. You can now log in.",
+  };
 }
 
 /**
  * Log out current user
  */
 export async function logoutUser(): Promise<void> {
-  if (typeof window !== "undefined") {
-    clearAuthToken();
-    localStorage.setItem("inkoma_authenticated", "false");
-    localStorage.removeItem("inkoma_auth_user");
-    localStorage.removeItem("inkoma_user_profile");
-  }
-
-  try {
-    await apiClient.post("/auth/logout").catch(() => {});
-  } finally {
-    notifyListeners(null);
-  }
+  clearStoredSessionKeys();
+  notifyListeners(null);
 }
 
 /**
- * Get user profile document by UID
+ * Get authenticated user profile document from /users/me
  */
-export async function getUserProfile(uid: string): Promise<FirestoreUserData | null> {
+export async function getUserProfile(uid?: string): Promise<FirestoreUserData | null> {
+  if (!getAuthToken()) return null;
+
   try {
-    const data = await apiClient.get<FirestoreUserData>(`/users/${uid}`);
-    if (data) return data;
-  } catch (error) {
-    console.warn(`[AuthService] Could not fetch profile for ${uid} from backend:`, error);
-  }
+    const res = await apiClient.get<any>("/users/me");
+    const rawUser = res?.data?.user || res?.data || res?.user || res;
+    if (rawUser && (rawUser._id || rawUser.id || rawUser.uid || rawUser.email)) {
+      const resolvedUid = String(rawUser.id || rawUser._id || rawUser.uid || uid || "");
+      const displayName =
+        rawUser.name || rawUser.displayName || rawUser.penName || "Storyteller";
+      const profile: FirestoreUserData = {
+        uid: resolvedUid,
+        username: rawUser.username,
+        displayName,
+        email: rawUser.email || "",
+        photoURL: rawUser.avatarUrl || rawUser.avatar || rawUser.photoURL || "",
+        bio: rawUser.bio || "",
+        penName: rawUser.penName || "",
+        country: rawUser.country,
+        traditionSpecialty: rawUser.traditionSpecialty,
+        role: rawUser.role || "author",
+        favoriteGenres: Array.isArray(rawUser.favoriteGenres)
+          ? rawUser.favoriteGenres
+          : undefined,
+        followersCount: rawUser.followersCount,
+        followingCount: rawUser.followingCount,
+        badges: Array.isArray(rawUser.badges) ? rawUser.badges : undefined,
+        emailVerified:
+          rawUser.emailVerified ?? rawUser.isEmailVerified ?? rawUser.isVerified ?? true,
+        createdAt: rawUser.createdAt,
+        updatedAt: rawUser.updatedAt,
+      };
 
-  // Local storage check
-  if (typeof window !== "undefined") {
-    const stored = localStorage.getItem("inkoma_user_profile");
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        if (parsed.uid === uid) return parsed;
-      } catch {}
+      const storage = getActiveStorage();
+      if (storage && getAuthToken()) {
+        storage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
+      }
+      return profile;
     }
+  } catch (error) {
+    console.warn("[AuthService] Could not fetch profile from /users/me:", error);
   }
 
-  return null;
+  return getStoredUserProfile();
 }
 
 /**
- * Update user profile in backend database
+ * Update authenticated user profile via PUT /users/me/profile
  */
 export async function updateUserProfileDoc(
   uid: string,
   data: Partial<FirestoreUserData>
 ): Promise<void> {
+  const payload: Record<string, unknown> = { ...data };
+  if (data.displayName && !payload.name) {
+    payload.name = data.displayName;
+  }
+  delete payload.uid;
+
   try {
-    await apiClient.put(`/users/${uid}`, data);
+    await apiClient.put("/users/me/profile", payload);
   } catch (error) {
     console.warn("[AuthService] Backend profile update error:", error);
+    throw error;
   }
 
   if (typeof window !== "undefined") {
-    const stored = localStorage.getItem("inkoma_user_profile");
-    if (stored) {
+    const storage = getActiveStorage();
+    const stored = readStoredItem(USER_PROFILE_KEY);
+    if (storage && stored) {
       try {
         const parsed = JSON.parse(stored);
-        localStorage.setItem(
-          "inkoma_user_profile",
-          JSON.stringify({ ...parsed, ...data, updatedAt: new Date().toISOString() })
+        storage.setItem(
+          USER_PROFILE_KEY,
+          JSON.stringify({ ...parsed, ...data, uid: parsed.uid || uid, updatedAt: new Date().toISOString() })
         );
       } catch {}
     }
@@ -461,8 +585,8 @@ export async function updateUserProfileDoc(
  * Subscribe to auth changes
  */
 export function onAuthChange(callback: (user: AuthUser | null) => void) {
+  attachGlobalAuthClearListener();
   listeners.add(callback);
-  // Emit current state immediately
   callback(getCurrentAuthUser());
   return () => {
     listeners.delete(callback);

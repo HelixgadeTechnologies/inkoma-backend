@@ -6,20 +6,37 @@ export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "https://inkoma-brain.onrender.com/api/v1";
 
 const TOKEN_KEY = "inkoma_auth_token";
+export const AUTH_CLEARED_EVENT = "inkoma:auth-cleared";
 
 export function getAuthToken(): string | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
 }
 
-export function setAuthToken(token: string): void {
+export function setAuthToken(token: string, rememberMe = true): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(TOKEN_KEY, token);
+  if (rememberMe) {
+    localStorage.setItem(TOKEN_KEY, token);
+    sessionStorage.removeItem(TOKEN_KEY);
+  } else {
+    sessionStorage.setItem(TOKEN_KEY, token);
+    localStorage.removeItem(TOKEN_KEY);
+  }
 }
 
-export function clearAuthToken(): void {
+export function clearAuthToken(emitEvent = false): void {
   if (typeof window === "undefined") return;
   localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+  if (emitEvent) {
+    localStorage.removeItem("inkoma_authenticated");
+    localStorage.removeItem("inkoma_auth_user");
+    localStorage.removeItem("inkoma_user_profile");
+    sessionStorage.removeItem("inkoma_authenticated");
+    sessionStorage.removeItem("inkoma_auth_user");
+    sessionStorage.removeItem("inkoma_user_profile");
+    window.dispatchEvent(new Event(AUTH_CLEARED_EVENT));
+  }
 }
 
 export class ApiError extends Error {
@@ -78,9 +95,9 @@ async function request<T = unknown>(
       headers,
     });
 
-    if (response.status === 401) {
-      // Clear expired token if unauthorized
-      clearAuthToken();
+    if (response.status === 401 && token && !endpoint.startsWith("/auth/")) {
+      // Clear expired token and stale session state if an authenticated request fails
+      clearAuthToken(true);
     }
 
     const contentType = response.headers.get("content-type");

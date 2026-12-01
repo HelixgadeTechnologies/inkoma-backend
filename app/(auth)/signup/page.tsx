@@ -4,12 +4,12 @@ import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthCard } from "@/components/features/auth/auth-card";
-import { SocialAuth } from "@/components/features/auth/social-auth";
 import { PasswordInput } from "@/components/features/auth/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ArrowRight, Loader2, AlertCircle, Check } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { getAuthToken } from "@/src/services/api";
 
 export default function SignupPage() {
   return (
@@ -44,8 +44,9 @@ function SignupForm() {
     e.preventDefault();
     setErrorMessage("");
 
-    const displayName = penName.trim() || `${firstName.trim()} ${lastName.trim()}`.trim() || "Storyteller";
-    if (displayName.length < 2) {
+    const fullName = `${firstName.trim()} ${lastName.trim()}`.trim() || penName.trim() || "Storyteller";
+    const cleanPenName = penName.trim() || undefined;
+    if (fullName.length < 2) {
       setErrorMessage("Please enter a valid name (at least 2 characters).");
       return;
     }
@@ -64,13 +65,17 @@ function SignupForm() {
 
     try {
       const cleanEmail = email.trim().toLowerCase();
-      await signUp(cleanEmail, password, displayName, "author");
+      const result = await signUp(cleanEmail, password, fullName, "author", cleanPenName);
       if (typeof window !== "undefined") {
         sessionStorage.setItem("inkoma_registered_email", cleanEmail);
       }
-      router.push(
-        `/verify-email?email=${encodeURIComponent(cleanEmail)}&redirect=${encodeURIComponent(redirectTarget)}`
-      );
+      if (result?.user?.emailVerified && getAuthToken()) {
+        router.push(`/onboarding?redirect=${encodeURIComponent(redirectTarget)}`);
+      } else {
+        router.push(
+          `/verify-email?email=${encodeURIComponent(cleanEmail)}&redirect=${encodeURIComponent(redirectTarget)}`
+        );
+      }
     } catch (err: unknown) {
       console.error("[SignupPage] Registration error:", err);
       const message =
@@ -222,17 +227,6 @@ function SignupForm() {
           )}
         </Button>
       </form>
-
-      <div className="relative my-6">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-stone-200" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-stone-50 px-2 text-stone-500 font-medium">Or sign up with</span>
-        </div>
-      </div>
-
-      <SocialAuth />
 
       <p className="text-center text-xs text-stone-600 mt-6">
         Already have an account?{" "}

@@ -15,6 +15,7 @@ addStoryFavorite,
   deleteUserQuote,
   LibraryCounters,
 } from "@/src/services/libraryService";
+import { getAuthToken } from "@/src/services/api";
 
 // Known dummy / mock identifiers to purge automatically from browser storage
 const DUMMY_STORY_IDS = new Set([
@@ -103,7 +104,7 @@ export function useLibrary() {
       }
 
       // B. Fetch remote aggregate library overview (GET /api/v1/users/library)
-      const token = typeof window !== "undefined" ? localStorage.getItem("inkoma_auth_token") : null;
+      const token = getAuthToken();
       if (token) {
         setIsLoading(true);
         try {
@@ -186,7 +187,7 @@ export function useLibrary() {
         }));
 
         // Background API sync
-        const token = typeof window !== "undefined" ? localStorage.getItem("inkoma_auth_token") : null;
+        const token = getAuthToken();
         if (token) {
           if (willBookmark) {
             addStoryBookmark(storyId).catch((err) => {
@@ -225,7 +226,7 @@ export function useLibrary() {
         }));
 
         // Background API sync
-        const token = typeof window !== "undefined" ? localStorage.getItem("inkoma_auth_token") : null;
+        const token = getAuthToken();
         if (token) {
           if (willFavorite) {
             addStoryFavorite(storyId).catch((err) => {
@@ -269,7 +270,7 @@ export function useLibrary() {
       });
 
       // Background API call
-      const token = typeof window !== "undefined" ? localStorage.getItem("inkoma_auth_token") : null;
+      const token = getAuthToken();
       if (token) {
         saveUserQuote({
           storyId: quote.storyId,
@@ -310,7 +311,7 @@ export function useLibrary() {
         return next;
       });
 
-      const token = typeof window !== "undefined" ? localStorage.getItem("inkoma_auth_token") : null;
+      const token = getAuthToken();
       if (token && quoteId && !quoteId.startsWith("quote-")) {
         deleteUserQuote(quoteId).catch((err) => {
           console.warn("[useLibrary] Failed to delete quote on server:", err);
@@ -339,7 +340,7 @@ export function useLibrary() {
       });
 
       // Background API sync
-      const token = typeof window !== "undefined" ? localStorage.getItem("inkoma_auth_token") : null;
+      const token = getAuthToken();
       if (token && progress.storyId) {
         upsertReadingProgress(progress.storyId, {
           lastChapterNumber: progress.lastChapterNumber,
@@ -369,7 +370,7 @@ export function useLibrary() {
         return next;
       });
 
-      const token = typeof window !== "undefined" ? localStorage.getItem("inkoma_auth_token") : null;
+      const token = getAuthToken();
       if (token && storyId) {
         deleteReadingProgress(storyId).catch((err) => {
           console.warn("[useLibrary] Failed to remove reading progress on server:", err);
@@ -402,7 +403,7 @@ export function useLibrary() {
           localStorage.removeItem("inkoma_progress");
         } catch { }
 
-        const token = typeof window !== "undefined" ? localStorage.getItem("inkoma_auth_token") : null;
+        const token = getAuthToken();
         if (token) {
           try {
             await clearLibrary();

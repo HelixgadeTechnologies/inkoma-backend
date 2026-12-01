@@ -68,11 +68,11 @@ export function useAuth() {
       loading: context.loading,
       isAuthenticated: context.isAuthenticated,
       emailVerified: context.emailVerified,
-      signIn: async (email?: string, pass?: string) => {
+      signIn: async (email?: string, pass?: string, rememberMe = true) => {
         if (!email || !pass) {
           throw new Error("Email and password are required.");
         }
-        return await context.loginWithEmail(email, pass);
+        return await context.loginWithEmail(email, pass, rememberMe);
       },
       signUp: context.signupWithEmail,
       signInWithGoogle: context.loginWithGoogleProvider,

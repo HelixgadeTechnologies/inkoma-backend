@@ -2,15 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Story } from "@/types";
 import {
   Lock,
-  Sparkles,
   BookOpen,
   Volume2,
   GitFork,
-  ArrowRight,
   LogIn,
   UserPlus,
 } from "lucide-react";
@@ -23,7 +20,6 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { SocialAuth } from "@/components/features/auth/social-auth";
 
 interface StoryReadingAuthDialogProps {
   story: Story;
@@ -38,15 +34,9 @@ export function StoryReadingAuthDialog({
   onClose,
   selectedChapterNumber = 1,
 }: StoryReadingAuthDialogProps) {
-  const router = useRouter();
   const readUrl = `/story/${story.id}/read`;
   const signupUrl = `/signup?redirect=${encodeURIComponent(readUrl)}`;
   const loginUrl = `/login?redirect=${encodeURIComponent(readUrl)}`;
-
-  const handleGoogleSuccess = () => {
-    onClose();
-    router.push(readUrl);
-  };
 
   const chaptersCount = story.chapters?.length || 1;
 
@@ -112,18 +102,6 @@ export function StoryReadingAuthDialog({
 
         {/* Auth CTA Actions */}
         <div className="space-y-2.5 pt-2">
-          {/* Quick Google Sign In */}
-          <SocialAuth onSuccess={handleGoogleSuccess} />
-
-          <div className="relative my-2 text-center text-xs">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-stone-200" />
-            </div>
-            <span className="relative bg-white px-3 text-[11px] text-stone-400 uppercase tracking-wider font-semibold">
-              Or with email
-            </span>
-          </div>
-
           <Link href={signupUrl} className="block w-full">
             <Button className="w-full bg-[#D4AF37] hover:bg-[#c49f27] text-stone-950 font-bold py-2.5 text-xs rounded-xl shadow-xs gap-1.5 cursor-pointer">
               <UserPlus className="w-4 h-4" />

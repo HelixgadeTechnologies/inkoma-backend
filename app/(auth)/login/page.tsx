@@ -4,7 +4,6 @@ import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthCard } from "@/components/features/auth/auth-card";
-import { SocialAuth } from "@/components/features/auth/social-auth";
 import { PasswordInput } from "@/components/features/auth/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,10 +43,14 @@ function LoginForm() {
     setErrorMessage("");
 
     try {
-      const result = await signIn(email, password);
+      const cleanEmail = email.trim().toLowerCase();
+      const result = await signIn(cleanEmail, password, rememberMe);
       if (result?.user && !result.user.emailVerified) {
+        if (typeof window !== "undefined") {
+          sessionStorage.setItem("inkoma_registered_email", cleanEmail);
+        }
         router.push(
-          `/verify-email?email=${encodeURIComponent(email)}&redirect=${encodeURIComponent(redirectTarget)}`
+          `/verify-email?email=${encodeURIComponent(cleanEmail)}&redirect=${encodeURIComponent(redirectTarget)}`
         );
         return;
       }
@@ -58,7 +61,8 @@ function LoginForm() {
         err instanceof Error ? err.message : "Failed to sign in. Please verify your email and password.";
       setErrorMessage(message);
 
-      if (message.toLowerCase().includes("not verified")) {
+      const lowerMsg = message.toLowerCase();
+      if (lowerMsg.includes("not verified") || lowerMsg.includes("verify your email")) {
         if (typeof window !== "undefined") {
           sessionStorage.setItem("inkoma_registered_email", email.trim().toLowerCase());
         }
@@ -147,17 +151,6 @@ function LoginForm() {
           )}
         </Button>
       </form>
-
-      <div className="relative my-6">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-stone-200" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-stone-50 px-2 text-stone-500 font-medium">Or continue with</span>
-        </div>
-      </div>
-
-      <SocialAuth />
 
       <p className="text-center text-xs text-stone-600 mt-6">
         Don&apos;t have an account?{" "}
