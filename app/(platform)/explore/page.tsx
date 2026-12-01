@@ -8,18 +8,14 @@ import { useLibrary } from "@/hooks/useLibrary";
 import {
   getTrendingStories,
   getHighestRatedStories,
-  getStoryTraditions,
   listStories,
-  TraditionItem,
 } from "@/src/services/storyService";
-import { getTopAuthors, TopAuthor } from "@/src/services/userService";
 import { Story } from "@/types";
 import {
   Search,
   SlidersHorizontal,
   Star,
   TrendingUp,
-  Award,
   Bookmark,
   Eye,
   ChevronLeft,
@@ -36,7 +32,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import { CategoryCarousel } from "@/components/features/discovery/category-carousel";
 import { AuthGuard } from "@/components/shared/auth-guard";
 
 // SafeImage component to guarantee NO broken image displays
@@ -132,8 +127,6 @@ export default function ExplorePage() {
   // Sections Remote State
   const [trendingStories, setTrendingStories] = useState<Story[]>([]);
   const [highestRatedStories, setHighestRatedStories] = useState<Story[]>([]);
-  const [traditions, setTraditions] = useState<TraditionItem[]>([]);
-  const [topAuthors, setTopAuthors] = useState<TopAuthor[]>([]);
 
   // Main Discovery Feed State
   const [feedStories, setFeedStories] = useState<Story[]>([]);
@@ -144,7 +137,6 @@ export default function ExplorePage() {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const trendingScrollRef = useRef<HTMLDivElement>(null);
-  const topAuthorsScrollRef = useRef<HTMLDivElement>(null);
   const discoveryFeedRef = useRef<HTMLDivElement>(null);
 
   // 1. Fetch remote sections on mount
@@ -178,47 +170,6 @@ export default function ExplorePage() {
             .sort((a, b) => (b.likesCount || 0) - (a.likesCount || 0))
             .slice(0, 10);
           setHighestRatedStories(sorted);
-        }
-      })
-      .catch(() => {});
-
-    // Traditions with manuscript counts (GET /api/v1/stories/traditions)
-    getStoryTraditions()
-      .then((data) => {
-        if (mounted && data.length > 0) {
-          setTraditions(data);
-        }
-      })
-      .catch(() => {});
-
-    // Top Authors Leaderboard (GET /api/v1/users/top-authors)
-    getTopAuthors()
-      .then((data) => {
-        if (!mounted) return;
-        if (data.length > 0) {
-          setTopAuthors(data);
-        } else if (localStories.length > 0) {
-          const authorMap = new Map<string, TopAuthor>();
-          localStories.forEach((s) => {
-            const authorId = s.authorId || s.authorName;
-            if (!authorId) return;
-            const existing = authorMap.get(authorId);
-            const reads = (existing?.totalReads || 0) + (s.readsCount || 0);
-            authorMap.set(authorId, {
-              id: authorId,
-              name: s.authorPenName || s.authorName,
-              penName: s.authorPenName || s.authorName,
-              avatarUrl: s.authorAvatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=300&auto=format&fit=crop",
-              avatar: s.authorAvatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=300&auto=format&fit=crop",
-              totalReads: reads,
-              reads: `${reads} Reads`,
-            });
-          });
-          const list = Array.from(authorMap.values())
-            .sort((a, b) => (b.totalReads || 0) - (a.totalReads || 0))
-            .slice(0, 10)
-            .map((a, idx) => ({ ...a, rank: idx + 1 }));
-          setTopAuthors(list);
         }
       })
       .catch(() => {});
@@ -295,11 +246,6 @@ export default function ExplorePage() {
     if (feedPage < feedTotalPages && !isLoadingMore) {
       fetchDiscoveryFeed(feedPage + 1, true);
     }
-  };
-
-  const handleSelectTradition = (traditionName: string) => {
-    setSelectedTradition(traditionName);
-    discoveryFeedRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
   const handleResetFilters = () => {
@@ -503,12 +449,6 @@ export default function ExplorePage() {
             </div>
           )}
         </div>
-
-        {/* EXPLORE FOLKLORE CATEGORIES & TRADITIONS (GET /api/v1/stories/traditions) */}
-        <CategoryCarousel
-          traditions={traditions}
-          onSelectTradition={handleSelectTradition}
-        />
 
         {/* SECTION 1: TRENDING STORIES (GET /api/v1/stories/trending) */}
         <section className="space-y-4 pt-2">
