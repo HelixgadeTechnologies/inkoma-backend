@@ -13,7 +13,6 @@ import {
 } from "@/src/services/communityService";
 
 const TRADITIONS = [
-  "All",
   "Yoruba",
   "Ashanti/Akan",
   "Zulu",
@@ -23,12 +22,11 @@ const TRADITIONS = [
 ];
 
 export default function CommunityPage() {
-  const { user, profile } = useAuth();
+  const { profile } = useAuth();
   const [discussions, setDiscussions] = React.useState<DetailedDiscussion[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [newTitle, setNewTitle] = React.useState("");
   const [newContent, setNewContent] = React.useState("");
-  const [selectedTradition, setSelectedTradition] = React.useState("All");
   const [newTradition, setNewTradition] = React.useState("Pan-African");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [sortBy, setSortBy] = React.useState<"recent" | "popular">("recent");
@@ -39,7 +37,6 @@ export default function CommunityPage() {
     setLoading(true);
     try {
       const data = await getDiscussions({
-        tradition: selectedTradition,
         search: searchQuery.trim() || undefined,
         sortBy,
       });
@@ -49,7 +46,7 @@ export default function CommunityPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedTradition, searchQuery, sortBy]);
+  }, [searchQuery, sortBy]);
 
   React.useEffect(() => {
     const handler = setTimeout(() => {
@@ -95,7 +92,7 @@ export default function CommunityPage() {
           </div>
           <h1 className="text-3xl font-serif font-extrabold text-stone-900">Community Discussion</h1>
           <p className="text-sm text-stone-600 mt-1">
-            Debate folklore morals, discuss alternate endings, and collaborate on collective story webs.
+            Debate story morals, discuss alternate endings, and collaborate on collective story webs.
           </p>
         </div>
 
@@ -110,59 +107,41 @@ export default function CommunityPage() {
         </Button>
       </div>
 
-      {/* Controls: Search, Sort & Tradition Tabs */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-stone-200">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search lore inquiries..."
-              className="pl-9 h-9 text-xs border-stone-200"
-            />
-          </div>
-
-          <div className="flex items-center bg-stone-100 p-0.5 rounded-xl border border-stone-200 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSortBy("recent")}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                sortBy === "recent"
-                  ? "bg-white text-stone-900 shadow-xs font-bold"
-                  : "text-stone-500 hover:text-stone-800"
-              }`}
-            >
-              Recent
-            </button>
-            <button
-              type="button"
-              onClick={() => setSortBy("popular")}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                sortBy === "popular"
-                  ? "bg-white text-stone-900 shadow-xs font-bold"
-                  : "text-stone-500 hover:text-stone-800"
-              }`}
-            >
-              Popular
-            </button>
-          </div>
+      {/* Controls: Search & Sort */}
+      <div className="flex items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-stone-200">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search lore inquiries..."
+            className="pl-9 h-9 text-xs border-stone-200"
+          />
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-          {TRADITIONS.map((trad) => (
-            <button
-              key={trad}
-              onClick={() => setSelectedTradition(trad)}
-              className={`px-3 py-1 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                selectedTradition === trad
-                  ? "bg-[#D4AF37] text-stone-950 font-bold"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200/70"
-              }`}
-            >
-              {trad}
-            </button>
-          ))}
+        <div className="flex items-center bg-stone-100 p-0.5 rounded-xl border border-stone-200 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSortBy("recent")}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+              sortBy === "recent"
+                ? "bg-white text-stone-900 shadow-xs font-bold"
+                : "text-stone-500 hover:text-stone-800"
+            }`}
+          >
+            Recent
+          </button>
+          <button
+            type="button"
+            onClick={() => setSortBy("popular")}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
+              sortBy === "popular"
+                ? "bg-white text-stone-900 shadow-xs font-bold"
+                : "text-stone-500 hover:text-stone-800"
+            }`}
+          >
+            Popular
+          </button>
         </div>
       </div>
 
@@ -183,7 +162,7 @@ export default function CommunityPage() {
               onChange={(e) => setNewTradition(e.target.value)}
               className="w-full h-9 rounded-xl border border-stone-200 bg-white px-3 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
             >
-              {TRADITIONS.filter((t) => t !== "All").map((trad) => (
+              {TRADITIONS.map((trad) => (
                 <option key={trad} value={trad}>
                   {trad}
                 </option>

@@ -64,7 +64,7 @@ export function normalizeDiscussion(raw: any): DetailedDiscussion {
     authorName,
     authorAvatar,
     traditionCategory: raw.traditionCategory || raw.tradition || "Pan-African",
-    tags: Array.isArray(raw.tags) ? raw.tags : ["Folklore"],
+    tags: Array.isArray(raw.tags) ? raw.tags : ["Story"],
     repliesCount: Number(raw.repliesCount ?? repliesList.length),
     upvotesCount: Number(raw.upvotesCount ?? raw.likesCount ?? 0),
     isPinned: Boolean(raw.isPinned),
