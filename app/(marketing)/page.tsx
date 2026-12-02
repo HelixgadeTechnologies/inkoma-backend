@@ -73,13 +73,7 @@ function SafeImage({
 
 export default function HomePage() {
   const router = useRouter();
-  const { isAuthenticated, loading } = useAuth();
-
-  React.useEffect(() => {
-    if (!loading && isAuthenticated) {
-      router.replace("/explore");
-    }
-  }, [isAuthenticated, loading, router]);
+  const { isAuthenticated } = useAuth();
 
   const [bookmarked, setBookmarked] = React.useState<Record<string, boolean>>({});
   const [followedAuthors, setFollowedAuthors] = React.useState<Record<string, boolean>>({});
@@ -228,15 +222,6 @@ export default function HomePage() {
       setFollowedAuthors((prev) => ({ ...prev, [id]: currentlyFollowing }));
     }
   };
-
-  if (isAuthenticated && !loading) {
-    return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-3 py-20">
-        <div className="w-9 h-9 rounded-full border-2 border-[#D4AF37] border-t-transparent animate-spin" />
-        <p className="text-xs font-semibold text-stone-600">Redirecting to Explore...</p>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-9 sm:space-y-11 pb-16 text-stone-900 font-sans max-w-6xl mx-auto">

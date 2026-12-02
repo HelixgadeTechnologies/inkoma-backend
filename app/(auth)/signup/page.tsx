@@ -29,7 +29,7 @@ function SignupForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawRedirect = searchParams.get("redirect");
-  const redirectTarget = (!rawRedirect || rawRedirect === "/") ? "/explore" : rawRedirect;
+  const redirectTarget = rawRedirect || "/";
 
   const { signUp } = useAuth();
   const [firstName, setFirstName] = useState("");

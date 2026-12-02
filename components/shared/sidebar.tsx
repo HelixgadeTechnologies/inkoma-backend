@@ -47,8 +47,7 @@ export function Sidebar() {
 
   const visibleNav = platformSidebarNav.filter((item) => {
     if (isAuthenticated) {
-      // Authenticated users: hide the Home page link
-      return item.href !== "/";
+      return true;
     }
     // Guest users: hide Explore, Library, Studio, Profile
     return !PROTECTED_HREFS.some((p) => item.href.startsWith(p));

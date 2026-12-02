@@ -31,8 +31,14 @@ export function Navbar() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
-  const { isAuthenticated, user, profile, signOut } = useAuth();
+  const { isAuthenticated, loading, user, profile, signOut } = useAuth();
   const profileHref = profile?.username ? `/profile/${profile.username}` : "/profile";
+  const showUserDetails = isAuthenticated && Boolean(user || profile);
+  const displayName = profile?.displayName || user?.displayName || "Storyteller";
+  const accountSubtext = profile?.username
+    ? `@${profile.username}`
+    : user?.email || "";
+  const avatarSrc = profile?.avatarUrl || user?.photoURL || "";
 
   // Close when clicking outside
   React.useEffect(() => {
@@ -60,8 +66,7 @@ export function Navbar() {
 
   const visibleNav = marketingNav.filter((item) => {
     if (isAuthenticated) {
-      // Authenticated users: hide the Home page link
-      return item.href !== "/";
+      return true;
     }
     // Guest users: hide Explore, Library, Studio, Profile
     return !PROTECTED_HREFS.some((p) => item.href.startsWith(p));
@@ -71,8 +76,8 @@ export function Navbar() {
     <header className="sticky top-0 z-40 w-full border-b border-stone-200/80 bg-white/95 backdrop-blur-md transition-colors shadow-sm">
       <div className="flex h-20 w-full items-center justify-between px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
 
-        {/* Brand Logo - Routes to /explore when logged in, or / for guests */}
-        <Link href={isAuthenticated ? "/explore" : "/"} className="flex items-center space-x-3 group">
+        {/* Brand Logo - Always routes to Home (/) */}
+        <Link href="/" className="flex items-center space-x-2.5 sm:space-x-3 group shrink-0">
           <div className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-white p-1 border border-stone-200/80 shadow-md group-hover:scale-105 group-hover:border-[#D4AF37]/50 transition-all overflow-hidden shrink-0">
             <Image
               src="/images/inkoma-logo.png"
@@ -124,19 +129,21 @@ export function Navbar() {
             <SearchBar />
           </div>
 
-          <Link href="/support">
+          <Link href="/support" className="shrink-0">
             <Button
               variant="outline"
               size="sm"
-              className="border-[#D4AF37] text-[#B8860B] hover:bg-[#D4AF37]/15 hover:text-[#B8860B] rounded-full px-4 font-semibold gap-1.5 bg-transparent"
+              className="border-[#D4AF37] text-[#B8860B] hover:bg-[#D4AF37]/15 hover:text-[#B8860B] rounded-full px-2.5 sm:px-4 font-semibold gap-1.5 bg-transparent"
             >
               <Heart className="h-4 w-4 fill-none text-[#B8860B]" />
-              <span className="inline text-xs font-semibold">Support</span>
+              <span className="hidden sm:inline text-xs font-semibold">Support</span>
             </Button>
           </Link>
 
-          {/* Quick Sign In / User Profile on Desktop */}
-          {!isAuthenticated ? (
+          {/* Auth State: Loading Skeleton / Guest Actions / Logged-In User Details */}
+          {loading && !showUserDetails ? (
+            <div className="h-9 w-24 rounded-full bg-stone-100 animate-pulse" aria-hidden="true" />
+          ) : !showUserDetails ? (
             <div className="hidden sm:flex items-center space-x-1.5">
               <Link href="/login">
                 <Button
@@ -160,30 +167,37 @@ export function Navbar() {
           ) : (
             <Link
               href={profileHref}
-              className="flex items-center gap-2 p-1 md:pl-1 md:pr-2.5 rounded-full hover:bg-stone-100 transition-all border border-stone-200/80 shadow-xs cursor-pointer group active:scale-95"
-              title="View your profile"
+              className="flex items-center gap-2 p-1 pr-2.5 rounded-full hover:bg-stone-100 transition-all border border-stone-200/80 shadow-xs cursor-pointer group active:scale-95 min-w-0"
+              title={`${displayName}${accountSubtext ? ` (${accountSubtext})` : ""}`}
               aria-label="View your storyteller profile"
             >
-              {profile?.avatarUrl ? (
-                <div className="w-8 h-8 rounded-full overflow-hidden border border-[#D4AF37] relative shrink-0">
+              {avatarSrc ? (
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full overflow-hidden border border-[#D4AF37] relative shrink-0">
                   <Image
-                    src={profile.avatarUrl}
-                    alt={profile.displayName || "Profile"}
+                    src={avatarSrc}
+                    alt={displayName}
                     fill
                     unoptimized
                     className="object-cover"
                   />
                 </div>
               ) : (
-                <div className="w-8 h-8 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-xs font-extrabold text-[#B8860B] shrink-0">
-                  {profile?.displayName?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || (
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-xs font-extrabold text-[#B8860B] shrink-0">
+                  {displayName?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || (
                     <UserIcon className="w-4 h-4 text-[#B8860B]" />
                   )}
                 </div>
               )}
-              <span className="hidden md:inline text-xs font-bold text-stone-800 group-hover:text-[#B8860B] transition-colors truncate max-w-[120px]">
-                {profile?.displayName || "Profile"}
-              </span>
+              <div className="flex flex-col min-w-0 leading-tight">
+                <span className="text-xs font-bold text-stone-900 group-hover:text-[#B8860B] transition-colors truncate max-w-[82px] sm:max-w-[130px]">
+                  {displayName}
+                </span>
+                {accountSubtext && (
+                  <span className="hidden sm:block text-[10px] text-stone-500 truncate max-w-[130px]">
+                    {accountSubtext}
+                  </span>
+                )}
+              </div>
             </Link>
           )}
 
@@ -217,18 +231,18 @@ export function Navbar() {
                 )}
               >
                 {/* Authenticated User Header */}
-                {isAuthenticated && (
+                {showUserDetails && (
                   <Link
                     href={profileHref}
                     onClick={() => setMenuOpen(false)}
                     className="flex items-center gap-3 p-3 bg-stone-50 hover:bg-stone-100 border-b border-stone-200 transition-colors cursor-pointer group"
                     title="View your profile"
                   >
-                    {profile?.avatarUrl ? (
+                    {avatarSrc ? (
                       <div className="w-9 h-9 rounded-full overflow-hidden border border-[#D4AF37] relative shrink-0">
                         <Image
-                          src={profile.avatarUrl}
-                          alt={profile.displayName || "Profile"}
+                          src={avatarSrc}
+                          alt={displayName}
                           fill
                           unoptimized
                           className="object-cover"
@@ -236,15 +250,15 @@ export function Navbar() {
                       </div>
                     ) : (
                       <div className="w-9 h-9 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-xs font-extrabold text-[#B8860B] shrink-0">
-                        {profile?.displayName?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || "S"}
+                        {displayName?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || "S"}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold text-stone-900 group-hover:text-[#B8860B] transition-colors truncate">
-                        {profile?.displayName || "Storyteller"}
+                        {displayName}
                       </p>
                       <p className="text-[11px] text-stone-500 truncate">
-                        @{profile?.username || (user?.email ? user.email.split("@")[0] : "storyteller")}
+                        {accountSubtext || "Storyteller"}
                       </p>
                     </div>
                     <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#B8860B] transition-colors shrink-0" />
@@ -253,7 +267,7 @@ export function Navbar() {
 
                 {/* Main Links */}
                 <div className="py-1.5">
-                  {isAuthenticated && (
+                  {showUserDetails && (
                     <Link
                       href={profileHref}
                       onClick={() => setMenuOpen(false)}
@@ -282,7 +296,7 @@ export function Navbar() {
 
                 {/* Settings & Language */}
                 <div className="py-1.5">
-                  {isAuthenticated && (
+                  {showUserDetails && (
                     <Link
                       href="/settings"
                       onClick={() => setMenuOpen(false)}
@@ -309,7 +323,7 @@ export function Navbar() {
 
                 {/* Auth Actions */}
                 <div className="p-3">
-                  {!isAuthenticated ? (
+                  {!showUserDetails ? (
                     <div className="space-y-2">
                       <Link href="/signup" onClick={() => setMenuOpen(false)} className="block w-full">
                         <button className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded-xl bg-[#D4AF37] hover:bg-[#c49f27] text-stone-950 text-xs font-bold transition-colors">

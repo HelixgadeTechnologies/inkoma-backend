@@ -28,7 +28,7 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawRedirect = searchParams.get("redirect");
-  const redirectTarget = (!rawRedirect || rawRedirect === "/") ? "/explore" : rawRedirect;
+  const redirectTarget = rawRedirect || "/";
 
   const { signIn } = useAuth();
   const [email, setEmail] = useState("");

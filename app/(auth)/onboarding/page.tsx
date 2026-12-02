@@ -71,7 +71,7 @@ export default function OnboardingPage() {
 function OnboardingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams.get("redirect") || "/explore";
+  const redirectTarget = searchParams.get("redirect") || "/";
 
   const { user, emailVerified, loading } = useAuth();
   const [selectedGenres, setSelectedGenres] = useState<string[]>([
