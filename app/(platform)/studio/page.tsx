@@ -24,6 +24,7 @@ import {
   Pencil,
   Trash2,
   FileUp,
+  X,
 } from "lucide-react";
 import { AuthGuard } from "@/components/shared/auth-guard";
 import { useAuth } from "@/hooks/useAuth";
@@ -91,6 +92,7 @@ export default function StudioPage() {
   const [overviewPeriod, setOverviewPeriod] = useState("This Month");
   const [showPeriodMenu, setShowPeriodMenu] = useState(false);
   const [isPdfUploaderOpen, setIsPdfUploaderOpen] = useState(false);
+  const [isContinuePickerOpen, setIsContinuePickerOpen] = useState(false);
   const { user: authUser, profile } = useAuth();
 
   const [stories, setStories] = useState<Story[]>([]);
@@ -148,6 +150,18 @@ export default function StudioPage() {
     router.push(
       firstChapterId
         ? `/studio/new/write?storyId=${story.id}&chapterId=${firstChapterId}`
+        : `/studio/new/write?storyId=${story.id}`
+    );
+  };
+
+  // Continue writing: pick a story and land on its last chapter so new chapters can be added.
+  const handleContinueWriting = (story: Story) => {
+    setIsContinuePickerOpen(false);
+    const chapters = story.chapters || [];
+    const lastChapter = chapters[chapters.length - 1];
+    router.push(
+      lastChapter
+        ? `/studio/new/write?storyId=${story.id}&chapterId=${lastChapter.id}`
         : `/studio/new/write?storyId=${story.id}`
     );
   };
@@ -219,22 +233,24 @@ export default function StudioPage() {
         </div>
 
         {/* Continue Writing */}
-        <Link href="/studio/new">
-          <div className="group flex items-center gap-3 p-4 rounded-2xl border border-stone-200 bg-white hover:border-[#D4AF37]/50 hover:shadow-md transition-all cursor-pointer h-full">
-            <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 flex items-center justify-center shrink-0 group-hover:bg-[#D4AF37]/20 transition-colors">
-              <BookOpen className="w-5 h-5 text-[#D4AF37]" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-stone-900 leading-tight">
-                Continue Writing
-              </p>
-              <p className="text-xs text-stone-500 leading-tight mt-0.5">
-                Pick up where you left off.
-              </p>
-            </div>
-            <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+        <button
+          type="button"
+          onClick={() => setIsContinuePickerOpen(true)}
+          className="group flex items-center gap-3 p-4 rounded-2xl border border-stone-200 bg-white hover:border-[#D4AF37]/50 hover:shadow-md transition-all cursor-pointer h-full w-full text-left"
+        >
+          <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 flex items-center justify-center shrink-0 group-hover:bg-[#D4AF37]/20 transition-colors">
+            <BookOpen className="w-5 h-5 text-[#D4AF37]" />
           </div>
-        </Link>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-stone-900 leading-tight">
+              Continue Writing
+            </p>
+            <p className="text-xs text-stone-500 leading-tight mt-0.5">
+              Pick a story and add more chapters.
+            </p>
+          </div>
+          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+        </button>
       </div>
 
       {/* ── 3. Writing Overview ── */}
@@ -521,6 +537,101 @@ export default function StudioPage() {
           </div>
         </div>
       </div>
+
+      {/* Continue Writing — Story Picker */}
+      {isContinuePickerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-sm p-4"
+          onClick={() => setIsContinuePickerOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-stone-200 bg-white shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-stone-100">
+              <div>
+                <h3 className="text-base font-bold text-stone-900 font-serif">
+                  Continue Writing
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Pick a story to keep writing and add more chapters.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsContinuePickerOpen(false)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-colors"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[60vh] overflow-y-auto divide-y divide-stone-100">
+              {stories.length === 0 ? (
+                <div className="p-8 text-center space-y-3">
+                  <BookOpen className="w-8 h-8 text-stone-300 mx-auto" />
+                  <p className="text-sm font-semibold text-stone-700">
+                    No stories yet
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    Create your first story to start writing.
+                  </p>
+                  <Link
+                    href="/studio/new"
+                    onClick={() => setIsContinuePickerOpen(false)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4AF37] hover:bg-[#c49f27] text-stone-950 text-xs font-bold px-4 py-2 transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Create New Story
+                  </Link>
+                </div>
+              ) : (
+                stories.map((story) => {
+                  const statusCfg =
+                    STATUS_CONFIG[story.status] ?? STATUS_CONFIG.draft;
+                  const chapterCount =
+                    story.totalChapters || story.chapters?.length || 0;
+                  return (
+                    <button
+                      key={story.id}
+                      type="button"
+                      onClick={() => handleContinueWriting(story)}
+                      className="w-full flex items-center gap-3 p-4 text-left hover:bg-stone-50 transition-colors"
+                    >
+                      <div className="relative w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-stone-200">
+                        <Image
+                          src={story.coverImage}
+                          alt={story.title}
+                          fill
+                          className="object-cover"
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-stone-900 font-serif truncate">
+                          {story.title}
+                        </p>
+                        <div className="flex items-center gap-2 text-[11px] text-stone-500">
+                          <span
+                            className={`text-[9px] px-1.5 py-0.5 rounded-full ${statusCfg.className}`}
+                          >
+                            {statusCfg.label}
+                          </span>
+                          <span>
+                            {chapterCount}{" "}
+                            {chapterCount === 1 ? "Chapter" : "Chapters"}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* PDF Manuscript Upload Dialog */}
       <PdfStoryUploader

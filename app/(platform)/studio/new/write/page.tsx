@@ -28,11 +28,12 @@ import {
   Volume2,
   Clock,
   Columns,
+  Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StoryChapter, StoryStatus } from "@/types";
-import { saveChapterDraft, getStoryById } from "@/src/services/storyService";
+import { saveChapterDraft, getStoryById, updateStory } from "@/src/services/storyService";
 import { ProseRenderer } from "@/components/features/editor/prose-renderer";
 import { calculateReadTime } from "@/components/features/editor/chapter-list-builder";
 import { AuthGuard } from "@/components/shared/auth-guard";
@@ -93,6 +94,23 @@ function DedicatedChapterWriterContent() {
                 initialChapterId ||
                 existingStory.chapters[0].id;
               setSelectedChapterId(targetChapterId);
+            } else {
+              // Existing story with no chapters yet — start a fresh first chapter
+              const firstChapter: StoryChapter = {
+                id: `chapter-${Date.now()}`,
+                storyId: existingStory.id,
+                number: 1,
+                chapterNumber: 1,
+                title: "Chapter 1",
+                content: "",
+                synopsis: "",
+                summary: "",
+                estimatedReadTime: 1,
+                status: "draft",
+                likesCount: 0,
+              };
+              setChapters([firstChapter]);
+              setSelectedChapterId(firstChapter.id);
             }
             // Mark this as an existing ("old") story being edited so publishing updates it instead of creating a new story
             if (typeof window !== "undefined") {
@@ -169,6 +187,61 @@ function DedicatedChapterWriterContent() {
     );
   };
 
+  // Add a new chapter to the story (and persist it when editing an existing story)
+  const handleAddChapter = () => {
+    const nextNumber = chapters.length + 1;
+    const newChapter: StoryChapter = {
+      id: `chapter-${Date.now()}`,
+      storyId: storyId || undefined,
+      number: nextNumber,
+      chapterNumber: nextNumber,
+      title: `Chapter ${nextNumber}`,
+      content: "",
+      synopsis: "",
+      summary: "",
+      estimatedReadTime: 1,
+      status: "draft",
+      likesCount: 0,
+    };
+    const nextChapters = [...chapters, newChapter];
+    setChapters(nextChapters);
+    setSelectedChapterId(newChapter.id);
+    setIsSaved(false);
+
+    // Keep the local draft in sync
+    try {
+      const stored = localStorage.getItem("inkoma_draft_story");
+      const draft = stored ? JSON.parse(stored) : {};
+      localStorage.setItem(
+        "inkoma_draft_story",
+        JSON.stringify({
+          ...draft,
+          title: storyTitle,
+          chapters: nextChapters,
+          selectedChapterId: newChapter.id,
+        })
+      );
+    } catch {
+      // ignore
+    }
+
+    // Persist the updated chapter list to the existing story immediately
+    if (initialStoryId && storyId) {
+      updateStory(storyId, {
+        chapters: nextChapters.map((c, idx) => ({
+          title: c.title || `Chapter ${idx + 1}`,
+          summary: c.summary || c.synopsis || "",
+          content: c.content || "",
+          status: (c.status as "draft" | "published") || "draft",
+        })),
+      })
+        .then(() => setIsSaved(true))
+        .catch((err) => {
+          console.warn("[DedicatedWriter] Failed to add chapter to story:", err);
+        });
+    }
+  };
+
   // Save current progress to localStorage
   const saveProgress = (destinationStep?: number) => {
     try {
@@ -183,9 +256,23 @@ function DedicatedChapterWriterContent() {
       };
       localStorage.setItem("inkoma_draft_story", JSON.stringify(updatedDraft));
       if (storyId && activeChapter) {
-        saveChapterDraft(storyId, activeChapter).catch((err) => {
-          console.warn("[DedicatedWriter] Failed to sync chapter to Firestore:", err);
-        });
+        if (initialStoryId) {
+          // Editing an existing story: persist the full chapter list (including newly added chapters)
+          updateStory(storyId, {
+            chapters: chapters.map((c, idx) => ({
+              title: c.title || `Chapter ${idx + 1}`,
+              summary: c.summary || c.synopsis || "",
+              content: c.content || "",
+              status: (c.status as "draft" | "published") || "draft",
+            })),
+          }).catch((err) => {
+            console.warn("[DedicatedWriter] Failed to sync chapters to story:", err);
+          });
+        } else {
+          saveChapterDraft(storyId, activeChapter).catch((err) => {
+            console.warn("[DedicatedWriter] Failed to sync chapter to Firestore:", err);
+          });
+        }
       }
       setIsSaved(true);
       setSaveToast(true);
@@ -309,6 +396,17 @@ function DedicatedChapterWriterContent() {
               ))}
             </select>
           )}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleAddChapter}
+            className="rounded-xl border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-bold gap-1.5 px-3"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Add Chapter</span>
+          </Button>
 
           <Button
             type="button"
