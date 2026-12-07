@@ -18,10 +18,16 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getHomeFeed } from "@/src/services/homeFeedService";
+import {
+  getFeaturedStories,
+  getNewReleases,
+  getRecentlyUpdated,
+  getRecommendedStories,
+} from "@/src/services/homeFeedService";
 import {
   followStoryteller,
   unfollowStoryteller,
+  getTopAuthors,
   TopAuthor,
 } from "@/src/services/userService";
 
@@ -88,10 +94,17 @@ export default function HomePage() {
     let isCancelled = false;
     async function loadFeed() {
       try {
-        const feed = await getHomeFeed();
+        const [featured, recommended, newReleases, recentlyUpdated, authors] = await Promise.all([
+          getFeaturedStories(),
+          getRecommendedStories(),
+          getNewReleases(),
+          getRecentlyUpdated(),
+          getTopAuthors(),
+        ]);
+
         if (!isCancelled) {
           setFeaturedStories(
-            (feed.featured || []).map((s) => ({
+            (featured || []).map((s) => ({
               id: s.id,
               slug: s.slug || s.id,
               title: s.title,
@@ -108,7 +121,7 @@ export default function HomePage() {
             }))
           );
           setRecommendedStories(
-            (feed.recommended || []).map((s) => ({
+            (recommended || []).map((s) => ({
               id: s.id,
               slug: s.slug || s.id,
               title: s.title,
@@ -123,7 +136,7 @@ export default function HomePage() {
             }))
           );
           setNewReleases(
-            (feed.newReleases || []).map((s) => ({
+            (newReleases || []).map((s) => ({
               id: s.id,
               slug: s.slug || s.id,
               title: s.title,
@@ -138,7 +151,7 @@ export default function HomePage() {
             }))
           );
           setRecentlyUpdated(
-            (feed.recentlyUpdated || []).map((s) => ({
+            (recentlyUpdated || []).map((s) => ({
               id: s.id,
               slug: s.slug || s.id,
               title: s.title,
@@ -153,7 +166,7 @@ export default function HomePage() {
                 "https://images.unsplash.com/photo-1547471080-7cc2caa01a7e?q=80&w=400&auto=format&fit=crop",
             }))
           );
-          const loadedAuthors = feed.topAuthors || [];
+          const loadedAuthors = authors || [];
           setTopAuthors(loadedAuthors);
           const initialFollows: Record<string, boolean> = {};
           loadedAuthors.forEach((a) => {

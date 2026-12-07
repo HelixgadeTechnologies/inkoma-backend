@@ -571,6 +571,27 @@ export async function publishStory(storyId: string): Promise<void> {
 }
 
 /**
+ * Toggles the editorial featured flag on a story (admin only).
+ * PUT /api/v1/sections/:storyId/featured
+ */
+export async function toggleStoryFeatured(storyId: string, featured: boolean): Promise<Story | null> {
+  try {
+    const res = await apiClient.put<any>(
+      `/sections/${encodeURIComponent(storyId)}/featured`,
+      { featured }
+    );
+    const rawStory = res?.data?.story || res?.data || res?.story || res;
+    if (rawStory && (rawStory._id || rawStory.id || rawStory.title)) {
+      return normalizeStory(rawStory);
+    }
+    return null;
+  } catch (error) {
+    console.warn(`[StoryService] Failed to toggle featured for ${storyId}:`, error);
+    return null;
+  }
+}
+
+/**
  * Fetches published chapter list for a story
  */
 export async function getStoryChapters(storyId: string): Promise<StoryChapter[]> {

@@ -119,3 +119,60 @@ export async function getHomeFeed(): Promise<HomeFeedData> {
     };
   }
 }
+
+/**
+ * 2. Section endpoints (GET /api/v1/sections/*) — Public / Public+optionalAuth
+ * Individual home page sections, served from curated queries.
+ */
+
+export async function getFeaturedStories(): Promise<Story[]> {
+  try {
+    const res = await apiClient.get<any>("/sections/featured");
+    const data = res?.data || res || {};
+    const list = data?.stories || data?.featured || data || [];
+    if (!Array.isArray(list)) return [];
+    return list.map(normalizeStory);
+  } catch (error) {
+    console.warn("[HomeFeedService] Failed to fetch featured stories:", error);
+    return [];
+  }
+}
+
+export async function getRecommendedStories(): Promise<Story[]> {
+  try {
+    const res = await apiClient.get<any>("/sections/recommended");
+    const data = res?.data || res || {};
+    const list = data?.stories || data?.recommended || data || [];
+    if (!Array.isArray(list)) return [];
+    return list.map(normalizeStory);
+  } catch (error) {
+    console.warn("[HomeFeedService] Failed to fetch recommended stories:", error);
+    return [];
+  }
+}
+
+export async function getNewReleases(): Promise<Story[]> {
+  try {
+    const res = await apiClient.get<any>("/sections/new-releases");
+    const data = res?.data || res || {};
+    const list = data?.stories || data?.newReleases || data || [];
+    if (!Array.isArray(list)) return [];
+    return list.map(normalizeStory);
+  } catch (error) {
+    console.warn("[HomeFeedService] Failed to fetch new releases:", error);
+    return [];
+  }
+}
+
+export async function getRecentlyUpdated(): Promise<Story[]> {
+  try {
+    const res = await apiClient.get<any>("/sections/recently-updated");
+    const data = res?.data || res || {};
+    const list = data?.stories || data?.recentlyUpdated || data || [];
+    if (!Array.isArray(list)) return [];
+    return list.map(normalizeStory);
+  } catch (error) {
+    console.warn("[HomeFeedService] Failed to fetch recently updated stories:", error);
+    return [];
+  }
+}

@@ -107,6 +107,36 @@ export interface Story {
   isNewRelease?: boolean;
   isInteractive: boolean;
   hasAudioNarration: boolean;
+
+  // Editorial & activity tracking (stories)
+  featuredAt?: string;
+  featuredBy?: string;
+  lastActivityAt?: string;
+
+  // Story stats aggregation (story_stats)
+  views?: number;
+  reads?: number;
+  likes?: number;
+  bookmarks?: number;
+  comments?: number;
+  ratingAvg?: number;
+  ratingCount?: number;
+  trendingScore?: number;
+  recommendationScore?: number;
+}
+
+export interface StoryStats {
+  _id?: string;
+  storyId: string;
+  views: number;
+  reads: number;
+  likes: number;
+  bookmarks: number;
+  comments: number;
+  ratingAvg: number;
+  ratingCount: number;
+  trendingScore: number;
+  recommendationScore: number;
 }
 
 export interface StoryFilterOptions {
