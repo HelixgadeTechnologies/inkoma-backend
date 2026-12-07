@@ -725,9 +725,18 @@ export default function UserProfilePage() {
         {activeTab === "stories" && (
           <div className="space-y-4 animate-in fade-in duration-200">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-extrabold text-stone-900 dark:text-white font-serif">
-                {isOwnProfile ? "Authored Manuscripts" : `Stories by ${profile.penName || profile.displayName}`}
-              </h2>
+              <div>
+                <h2 className="text-xl font-extrabold text-stone-900 dark:text-white font-serif">
+                  {isOwnProfile ? "Authored Manuscripts" : `Stories by ${profile.penName || profile.displayName}`}
+                </h2>
+                <p className="text-xs font-semibold text-stone-500 dark:text-stone-400 mt-0.5">
+                  {loadingStories
+                    ? "Loading stories…"
+                    : `${userStories.length} ${
+                        userStories.length === 1 ? "story" : "stories"
+                      } uploaded`}
+                </p>
+              </div>
               {isOwnProfile && (
                 <Link href="/studio/new">
                   <Button size="sm" variant="ghost" className="text-xs text-[#D4AF37] hover:text-[#B8860B] font-bold">
