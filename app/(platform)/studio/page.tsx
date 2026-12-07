@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { Story } from "@/types";
 import {
   Plus,
@@ -86,6 +87,7 @@ const WRITER_TOOLS = [
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function StudioPage() {
+  const router = useRouter();
   const [overviewPeriod, setOverviewPeriod] = useState("This Month");
   const [showPeriodMenu, setShowPeriodMenu] = useState(false);
   const [isPdfUploaderOpen, setIsPdfUploaderOpen] = useState(false);
@@ -137,6 +139,17 @@ export default function StudioPage() {
       await deleteStory(storyId);
       setStories((prev) => prev.filter((s) => s.id !== storyId));
     }
+  };
+
+  const handleEditStory = (story: Story, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const firstChapterId = story.chapters?.[0]?.id;
+    router.push(
+      firstChapterId
+        ? `/studio/new/write?storyId=${story.id}&chapterId=${firstChapterId}`
+        : `/studio/new/write?storyId=${story.id}`
+    );
   };
 
   const statsStories = stories.length;
@@ -409,6 +422,15 @@ export default function StudioPage() {
                       <Heart className="w-3.5 h-3.5" />
                       <span>{formatCount(story.likesCount)}</span>
                     </div>
+                    {/* Edit Story Button */}
+                    <button
+                      onClick={(e) => handleEditStory(story, e)}
+                      title="Edit Story / Chapters"
+                      className="p-1 rounded-lg text-stone-400 hover:text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+
                     {/* Delete Story Button */}
                     <button
                       onClick={(e) => handleDeleteStory(story.id, e)}

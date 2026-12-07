@@ -32,7 +32,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StoryChapter, StoryStatus } from "@/types";
-import { saveChapterDraft } from "@/src/services/storyService";
+import { saveChapterDraft, getStoryById } from "@/src/services/storyService";
 import { ProseRenderer } from "@/components/features/editor/prose-renderer";
 import { calculateReadTime } from "@/components/features/editor/chapter-list-builder";
 import { AuthGuard } from "@/components/shared/auth-guard";
@@ -60,8 +60,9 @@ function DedicatedChapterWriterContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialChapterId = searchParams.get("chapterId");
+  const initialStoryId = searchParams.get("storyId");
 
-  // Story & Chapters state loaded from localStorage
+  // Story & Chapters state: loaded from an existing story (edit mode) or the local draft
   const [storyId, setStoryId] = React.useState<string>("");
   const [storyTitle, setStoryTitle] = React.useState<string>("Untitled Story");
   const [chapters, setChapters] = React.useState<StoryChapter[]>([]);
@@ -72,27 +73,69 @@ function DedicatedChapterWriterContent() {
 
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
 
-  // Load draft story from localStorage
+  // Load story from an existing source: an existing story (edit mode, e.g. from Studio "My Stories" edit icon) or the local draft
   React.useEffect(() => {
-    try {
-      const stored = localStorage.getItem("inkoma_draft_story");
-      if (stored) {
-        const draft = JSON.parse(stored);
-        if (draft.id) setStoryId(draft.id);
-        if (draft.title) setStoryTitle(draft.title);
-        if (Array.isArray(draft.chapters) && draft.chapters.length > 0) {
-          setChapters(draft.chapters);
-          if (initialChapterId && draft.chapters.some((c: StoryChapter) => c.id === initialChapterId)) {
-            setSelectedChapterId(initialChapterId);
-          } else {
-            setSelectedChapterId(draft.selectedChapterId || draft.chapters[0].id);
+    let cancelled = false;
+
+    async function loadStory() {
+      // Editing an existing story (e.g. via the Studio "My Stories" edit icon)
+      if (initialStoryId) {
+        try {
+          const existingStory = await getStoryById(initialStoryId);
+          if (cancelled) return;
+          if (existingStory) {
+            setStoryId(existingStory.id);
+            if (existingStory.title) setStoryTitle(existingStory.title);
+            if (existingStory.chapters && existingStory.chapters.length > 0) {
+              setChapters(existingStory.chapters);
+              const targetChapterId =
+                existingStory.chapters.find((c) => c.id === initialChapterId)?.id ||
+                initialChapterId ||
+                existingStory.chapters[0].id;
+              setSelectedChapterId(targetChapterId);
+            }
+            // Mark this as an existing ("old") story being edited so publishing updates it instead of creating a new story
+            if (typeof window !== "undefined") {
+              localStorage.setItem("inkoma_editing_story_id", existingStory.id);
+            }
+            return;
           }
+        } catch (err) {
+          console.warn("[DedicatedWriter] Failed to load existing story:", err);
         }
       }
-    } catch {
-      // ignore
+
+      // Not editing an existing story (or none found) -> fresh draft mode
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("inkoma_editing_story_id");
+      }
+
+      // Hydrate draft from localStorage (new story wizard / PDF import)
+      try {
+        const stored = localStorage.getItem("inkoma_draft_story");
+        if (stored) {
+          const draft = JSON.parse(stored);
+          if (draft.id) setStoryId(draft.id);
+          if (draft.title) setStoryTitle(draft.title);
+          if (Array.isArray(draft.chapters) && draft.chapters.length > 0) {
+            setChapters(draft.chapters);
+            if (initialChapterId && draft.chapters.some((c: StoryChapter) => c.id === initialChapterId)) {
+              setSelectedChapterId(initialChapterId);
+            } else {
+              setSelectedChapterId(draft.selectedChapterId || draft.chapters[0].id);
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
     }
-  }, [initialChapterId]);
+
+    loadStory();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialChapterId, initialStoryId]);
 
   const activeChapter = chapters.find((c) => c.id === selectedChapterId) || chapters[0] || {
     id: "chapter-1",

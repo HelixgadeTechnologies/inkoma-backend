@@ -8,7 +8,6 @@ import { useStory } from "@/hooks/useStory";
 import { useLibrary } from "@/hooks/useLibrary";
 import { SupportAuthorDialog } from "@/components/features/story-details/support-author-dialog";
 import { StoryCommentsSection } from "@/components/features/story-details/story-comments-section";
-import { RecommendedCategoriesSection } from "@/components/features/story-details/recommended-categories";
 import {
   BookOpen,
   Heart,
@@ -451,13 +450,6 @@ export default function StoryDetailsPage() {
         storyId={currentStory.id}
         storyTitle={currentStory.title}
         initialCommentsCount={currentStory.commentsCount}
-      />
-
-      {/* Recommended Book Categories & Mythos Lineages */}
-      <RecommendedCategoriesSection
-        currentStoryId={currentStory.id}
-        currentGenre={currentStory.mainGenre}
-        currentTradition={currentStory.tradition}
       />
 
       {/* Support Author Dialog */}

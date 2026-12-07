@@ -39,7 +39,7 @@ import { ProseRenderer } from "@/components/features/editor/prose-renderer";
 import { Story, StoryChapter, StoryStatus } from "@/types";
 import { MAIN_GENRES, SUB_GENRES, TRIGGER_WARNINGS } from "@/config/genres";
 import { useAuth } from "@/hooks/useAuth";
-import { createStory, createDraftStory, publishStory, CreateStoryPayload } from "@/src/services/storyService";
+import { createStory, createDraftStory, publishStory, CreateStoryPayload, updateStory } from "@/src/services/storyService";
 import { uploadCoverImage } from "@/src/services/storageService";
 import { AuthGuard } from "@/components/shared/auth-guard";
 import { PdfStoryUploader } from "@/components/features/editor/pdf-story-uploader";
@@ -461,13 +461,34 @@ export default function StudioNewStoryPage() {
       })),
     };
 
-    try {
-      const createdStory = await createStory(storyPayload);
-      if (createdStory?.id) {
-        newStoryId = createdStory.id;
+    // Edit mode: when a user edits an existing story, update it (the old story) in the database
+    // instead of creating a brand-new story. The edit context is set by the writing studio when it
+    // loads an existing story for editing.
+    const editingStoryId =
+      typeof window !== "undefined" ? localStorage.getItem("inkoma_editing_story_id") : null;
+
+    if (editingStoryId) {
+      // ── EDIT MODE: update the existing (old) story ──
+      try {
+        const updatedStory = await updateStory(editingStoryId, storyPayload);
+        newStoryId = updatedStory?.id || editingStoryId;
+      } catch (updateErr) {
+        console.warn("[Studio] Cloud story update error:", updateErr);
+        newStoryId = editingStoryId;
       }
-    } catch (cloudErr) {
-      console.warn("[Studio] Cloud story creation error, local fallback active:", cloudErr);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("inkoma_editing_story_id");
+      }
+    } else {
+      // ── CREATE MODE: brand-new story ──
+      try {
+        const createdStory = await createStory(storyPayload);
+        if (createdStory?.id) {
+          newStoryId = createdStory.id;
+        }
+      } catch (cloudErr) {
+        console.warn("[Studio] Cloud story creation error, local fallback active:", cloudErr);
+      }
     }
 
     const newStory: Story = {
@@ -504,13 +525,16 @@ export default function StudioNewStoryPage() {
       hasAudioNarration: chapters.some((c) => c.hasAudioNarration),
     };
 
-    try {
-      const existing = localStorage.getItem("inkoma_custom_stories");
-      const list = existing ? JSON.parse(existing) : [];
-      localStorage.setItem("inkoma_custom_stories", JSON.stringify([newStory, ...list]));
-      localStorage.removeItem("inkoma_draft_story");
-    } catch {
-      // ignore
+    if (!editingStoryId) {
+      // Only brand-new stories get persisted to the local library
+      try {
+        const existing = localStorage.getItem("inkoma_custom_stories");
+        const list = existing ? JSON.parse(existing) : [];
+        localStorage.setItem("inkoma_custom_stories", JSON.stringify([newStory, ...list]));
+        localStorage.removeItem("inkoma_draft_story");
+      } catch {
+        // ignore
+      }
     }
 
     setIsPublishing(false);
