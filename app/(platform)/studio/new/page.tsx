@@ -315,117 +315,110 @@ function StudioNewStoryContent() {
 
   // Hydrate existing story when ?storyId=... / ?edit=... is set, or draft from localStorage
   React.useEffect(() => {
-          let cancelled = false;
+    let cancelled = false;
 
-          async function hydrate() {
-            let localDraft: any = null;
-            try {
-              const stored = localStorage.getItem("inkoma_draft_story");
-              if (stored) localDraft = JSON.parse(stored);
-            } catch {
-              // ignore
+    async function hydrate() {
+      let localDraft: any = null;
+      try {
+        const stored = localStorage.getItem("inkoma_draft_story");
+        if (stored) localDraft = JSON.parse(stored);
+      } catch {
+        // ignore
+      }
+
+      if (editStoryParam) {
+        setEditingStoryId(editStoryParam);
+        if (typeof window !== "undefined") {
+          localStorage.setItem("inkoma_editing_story_id", editStoryParam);
+        }
+        try {
+          const existing = await getStoryById(editStoryParam);
+          if (cancelled) return;
+          if (existing) {
+            setTitle(existing.title || "");
+            setSubtitle(existing.subtitle || "");
+            setSynopsis(existing.synopsis || "");
+            setMainGenre(existing.mainGenre || "");
+            setSubGenres(Array.isArray(existing.subGenres) ? existing.subGenres : []);
+            setStoryLanguage(existing.storyLanguage || "English");
+            setTargetAudience(existing.targetAudience || "");
+            setAgeRating(existing.ageRating || "");
+            setSelectedTriggerWarnings(
+              Array.isArray(existing.triggerWarnings) ? existing.triggerWarnings : []
+            );
+            if (existing.coverImage) setCoverImage(existing.coverImage);
+            if (existing.status) setStatus(existing.status);
+
+            const hasMatchingDraft =
+              localDraft &&
+              localDraft.id === editStoryParam &&
+              Array.isArray(localDraft.chapters) &&
+              localDraft.chapters.length > 0;
+
+            const chaptersToUse = hasMatchingDraft
+              ? localDraft.chapters
+              : existing.chapters || [];
+
+            if (chaptersToUse.length > 0) {
+              setChapters(chaptersToUse);
+              setSelectedChapterId(
+                (hasMatchingDraft && localDraft.selectedChapterId) || chaptersToUse[0].id
+              );
             }
-
-            if (editStoryParam) {
-              setEditingStoryId(editStoryParam);
-              if (typeof window !== "undefined") {
-                localStorage.setItem("inkoma_editing_story_id", editStoryParam);
-              }
-              if (draft.selectedChapterId) setSelectedChapterId(draft.selectedChapterId);
-              if (draft.activeStep && [1, 2, 3, 4, 5].includes(draft.activeStep)) {
-                setActiveStep(draft.activeStep as 1 | 2 | 3 | 4 | 5);
-                try {
-                  const existing = await getStoryById(editStoryParam);
-                  if (cancelled) return;
-                  if (existing) {
-                    setTitle(existing.title || "");
-                    setSubtitle(existing.subtitle || "");
-                    setSynopsis(existing.synopsis || "");
-                    setMainGenre(existing.mainGenre || "");
-                    setSubGenres(Array.isArray(existing.subGenres) ? existing.subGenres : []);
-                    setStoryLanguage(existing.storyLanguage || "English");
-                    setTargetAudience(existing.targetAudience || "");
-                    setAgeRating(existing.ageRating || "");
-                    setSelectedTriggerWarnings(
-                      Array.isArray(existing.triggerWarnings) ? existing.triggerWarnings : []
-                    );
-                    if (existing.coverImage) setCoverImage(existing.coverImage);
-                    if (existing.status) setStatus(existing.status);
-
-                    const hasMatchingDraft =
-                      localDraft &&
-                      localDraft.id === editStoryParam &&
-                      Array.isArray(localDraft.chapters) &&
-                      localDraft.chapters.length > 0;
-
-                    const chaptersToUse = hasMatchingDraft
-                      ? localDraft.chapters
-                      : existing.chapters || [];
-
-                    if (chaptersToUse.length > 0) {
-                      setChapters(chaptersToUse);
-                      setSelectedChapterId(
-                        (hasMatchingDraft && localDraft.selectedChapterId) || chaptersToUse[0].id
-                      );
-                    }
-                    if ([1, 2, 3, 4, 5].includes(stepParam)) {
-                      setActiveStep(stepParam as 1 | 2 | 3 | 4 | 5);
-                    }
-                    return;
-                  }
-                } catch (err) {
-                  console.warn("[Studio] Failed to load story for editing:", err);
-                }
-              } else {
-                setEditingStoryId(null);
-                if (typeof window !== "undefined") {
-                  localStorage.removeItem("inkoma_editing_story_id");
-                }
-              }
-            } catch {
-              // ignore
-
-              if (localDraft) {
-                if (localDraft.title !== undefined) setTitle(localDraft.title);
-                if (localDraft.subtitle !== undefined) setSubtitle(localDraft.subtitle);
-                if (localDraft.synopsis !== undefined) setSynopsis(localDraft.synopsis);
-                if (localDraft.mainGenre !== undefined) setMainGenre(localDraft.mainGenre);
-                if (Array.isArray(localDraft.subGenres)) setSubGenres(localDraft.subGenres);
-                if (localDraft.storyLanguage !== undefined) setStoryLanguage(localDraft.storyLanguage);
-                if (localDraft.targetAudience !== undefined) setTargetAudience(localDraft.targetAudience);
-                if (localDraft.ageRating !== undefined) setAgeRating(localDraft.ageRating);
-                if (Array.isArray(localDraft.selectedTriggerWarnings)) {
-                  setSelectedTriggerWarnings(localDraft.selectedTriggerWarnings);
-                }
-                if (localDraft.coverImage) setCoverImage(localDraft.coverImage);
-                if (localDraft.status) setStatus(localDraft.status);
-                if (Array.isArray(localDraft.chapters) && localDraft.chapters.length > 0) {
-                  setChapters(localDraft.chapters);
-                }
-                if (localDraft.selectedChapterId) setSelectedChapterId(localDraft.selectedChapterId);
-                if (localDraft.activeStep && [1, 2, 3, 4, 5].includes(localDraft.activeStep)) {
-                  setActiveStep(localDraft.activeStep as 1 | 2 | 3 | 4 | 5);
-                }
-              }
+            if ([1, 2, 3, 4, 5].includes(stepParam)) {
+              setActiveStep(stepParam as 1 | 2 | 3 | 4 | 5);
             }
-          }, []);
+            return;
+          }
+        } catch (err) {
+          console.warn("[Studio] Failed to load story for editing:", err);
+        }
+      } else {
+        setEditingStoryId(null);
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("inkoma_editing_story_id");
+        }
+      }
 
-  hydrate();
-  return () => {
-    cancelled = true;
+      if (localDraft) {
+        if (localDraft.title !== undefined) setTitle(localDraft.title);
+        if (localDraft.subtitle !== undefined) setSubtitle(localDraft.subtitle);
+        if (localDraft.synopsis !== undefined) setSynopsis(localDraft.synopsis);
+        if (localDraft.mainGenre !== undefined) setMainGenre(localDraft.mainGenre);
+        if (Array.isArray(localDraft.subGenres)) setSubGenres(localDraft.subGenres);
+        if (localDraft.storyLanguage !== undefined) setStoryLanguage(localDraft.storyLanguage);
+        if (localDraft.targetAudience !== undefined) setTargetAudience(localDraft.targetAudience);
+        if (localDraft.ageRating !== undefined) setAgeRating(localDraft.ageRating);
+        if (Array.isArray(localDraft.selectedTriggerWarnings)) {
+          setSelectedTriggerWarnings(localDraft.selectedTriggerWarnings);
+        }
+        if (localDraft.coverImage) setCoverImage(localDraft.coverImage);
+        if (localDraft.status) setStatus(localDraft.status);
+        if (Array.isArray(localDraft.chapters) && localDraft.chapters.length > 0) {
+          setChapters(localDraft.chapters);
+        }
+        if (localDraft.selectedChapterId) setSelectedChapterId(localDraft.selectedChapterId);
+        if (localDraft.activeStep && [1, 2, 3, 4, 5].includes(localDraft.activeStep)) {
+          setActiveStep(localDraft.activeStep as 1 | 2 | 3 | 4 | 5);
+        }
+      }
+    }
+
+    hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, [editStoryParam, stepParam]);
+
+  // Navigate to dedicated chapter formatting studio
+  const handleOpenWriter = (chapterId: string) => {
+    saveDraftToStorage(3);
+    router.push(
+      editingStoryId
+        ? `/studio/new/write?storyId=${encodeURIComponent(editingStoryId)}&chapterId=${encodeURIComponent(chapterId)}`
+        : `/studio/new/write?chapterId=${encodeURIComponent(chapterId)}`
+    );
   };
-}, [editStoryParam, stepParam]);
-
-// Navigate to dedicated chapter formatting studio
-const handleOpenWriter = (chapterId: string) => {
-  saveDraftToStorage(3);
-  router.push(`/studio/new/write?chapterId=${chapterId}`);
-  router.push(
-    editingStoryId
-      ? `/studio/new/write?storyId=${encodeURIComponent(editingStoryId)}&chapterId=${encodeURIComponent(chapterId)}`
-      : `/studio/new/write?chapterId=${encodeURIComponent(chapterId)}`
-  );
-};
 
 // Drag and Drop Upload Handler
 const processFile = (file: File) => {
@@ -562,44 +555,35 @@ const handlePublish = async () => {
     })),
   };
 
-  // Edit mode: when a user edits an existing story, update it (the old story) in the database
-  // instead of creating a brand-new story. The edit context is set by the writing studio when it
-  // loads an existing story for editing.
-  const editingStoryId =
-    typeof window !== "undefined" ? localStorage.getItem("inkoma_editing_story_id") : null;
   const activeEditId =
     editingStoryId ||
     (typeof window !== "undefined" ? localStorage.getItem("inkoma_editing_story_id") : null);
 
-  if (editingStoryId) {
-    if (activeEditId) {
-      // ── EDIT MODE: update the existing (old) story ──
-      try {
-        const updatedStory = await updateStory(editingStoryId, storyPayload);
-        newStoryId = updatedStory?.id || editingStoryId;
-        const updatedStory = await updateStory(activeEditId, storyPayload);
-        newStoryId = updatedStory?.id || activeEditId;
-      } catch (updateErr) {
-        console.warn("[Studio] Cloud story update error:", updateErr);
-        newStoryId = editingStoryId;
-        newStoryId = activeEditId;
-      }
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("inkoma_editing_story_id");
-        localStorage.removeItem("inkoma_draft_story");
-      }
-      setEditingStoryId(null);
-    } else {
-      // ── CREATE MODE: brand-new story ──
-      try {
-        const createdStory = await createStory(storyPayload);
-        if (createdStory?.id) {
-          newStoryId = createdStory.id;
-        }
-      } catch (cloudErr) {
-        console.warn("[Studio] Cloud story creation error, local fallback active:", cloudErr);
-      }
+  if (activeEditId) {
+    // ── EDIT MODE: update the existing (old) story ──
+    try {
+      const updatedStory = await updateStory(activeEditId, storyPayload);
+      newStoryId = updatedStory?.id || activeEditId;
+    } catch (updateErr) {
+      console.warn("[Studio] Cloud story update error:", updateErr);
+      newStoryId = activeEditId;
     }
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("inkoma_editing_story_id");
+      localStorage.removeItem("inkoma_draft_story");
+    }
+    setEditingStoryId(null);
+  } else {
+    // ── CREATE MODE: brand-new story ──
+    try {
+      const createdStory = await createStory(storyPayload);
+      if (createdStory?.id) {
+        newStoryId = createdStory.id;
+      }
+    } catch (cloudErr) {
+      console.warn("[Studio] Cloud story creation error, local fallback active:", cloudErr);
+    }
+  }
 
     const newStory: Story = {
       id: newStoryId,
@@ -635,23 +619,22 @@ const handlePublish = async () => {
       hasAudioNarration: chapters.some((c) => c.hasAudioNarration),
     };
 
-    if (!editingStoryId) {
-      if (!activeEditId) {
-        // Only brand-new stories get persisted to the local library
-        try {
-          const existing = localStorage.getItem("inkoma_custom_stories");
-          const list = existing ? JSON.parse(existing) : [];
-          localStorage.setItem("inkoma_custom_stories", JSON.stringify([newStory, ...list]));
-          localStorage.removeItem("inkoma_draft_story");
-        } catch {
-          // ignore
-        }
+    if (!activeEditId) {
+      // Only brand-new stories get persisted to the local library
+      try {
+        const existing = localStorage.getItem("inkoma_custom_stories");
+        const list = existing ? JSON.parse(existing) : [];
+        localStorage.setItem("inkoma_custom_stories", JSON.stringify([newStory, ...list]));
+        localStorage.removeItem("inkoma_draft_story");
+      } catch {
+        // ignore
       }
+    }
 
-      setIsPublishing(false);
-      setSaved(true);
-      router.push("/studio");
-    };
+    setIsPublishing(false);
+    setSaved(true);
+    router.push("/studio");
+  };
 
     // Filter templates by category & search query
     const filteredTemplates = COVER_TEMPLATES.filter((tpl) => {
@@ -670,9 +653,8 @@ const handlePublish = async () => {
     );
 
     return (
-      <AuthGuard featureName="Story Creation Studio">
-        <>
-          <div className="space-y-6 pb-24 w-full text-stone-900 dark:text-stone-100 font-sans">
+      <>
+        <div className="space-y-6 pb-24 w-full text-stone-900 dark:text-stone-100 font-sans">
             {/* STEPPER BAR (1 - Details, 2 - Cover, 3 - Chapters, 4 - Preview, 5 - Publish) */}
             <div className="space-y-4">
               <div className="flex items-center justify-between max-w-2xl mx-auto py-3">
@@ -2139,7 +2121,6 @@ const handlePublish = async () => {
                         className="bg-[#D4AF37] hover:bg-[#c49f27] text-black text-xs font-extrabold rounded-xl gap-2 px-8 py-6 shadow-md"
                       >
                         <Send className="w-4 h-4" />
-                        <span>{isPublishing ? "Publishing..." : "Publish Book to INKOMA"}</span>
                         <span>
                           {isPublishing
                             ? editingStoryId
@@ -2163,7 +2144,6 @@ const handlePublish = async () => {
             onOpenChange={setIsPdfUploaderOpen}
             onLoadedToEditor={handlePdfLoadedToEditor}
           />
-        </AuthGuard>
       </>
     );
   }
