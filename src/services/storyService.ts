@@ -87,10 +87,10 @@ export function normalizeStory(data: any): Story {
     data.slug ||
     (data.title
       ? data.title
-          .toLowerCase()
-          .trim()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
       : id);
 
   return {
@@ -125,16 +125,16 @@ export function normalizeStory(data: any): Story {
     bookmarksCount: data.bookmarksCount || 0,
     chapters: Array.isArray(data.chapters)
       ? data.chapters.map((c: any, idx: number) => ({
-          ...c,
-          id: String(c._id || c.id || `chap-${c.number || idx + 1}`),
-          number: c.number || c.chapterNumber || idx + 1,
-          chapterNumber: c.chapterNumber || c.number || idx + 1,
-          title: c.title || `Chapter ${idx + 1}`,
-          summary: c.summary || c.synopsis || "",
-          content: c.content || "",
-          status: c.status || "published",
-          likesCount: c.likesCount || 0,
-        }))
+        ...c,
+        id: String(c._id || c.id || `chap-${c.number || idx + 1}`),
+        number: c.number || c.chapterNumber || idx + 1,
+        chapterNumber: c.chapterNumber || c.number || idx + 1,
+        title: c.title || `Chapter ${idx + 1}`,
+        summary: c.summary || c.synopsis || "",
+        content: c.content || "",
+        status: c.status || "published",
+        likesCount: c.likesCount || 0,
+      }))
       : [],
     createdAt: data.createdAt || new Date().toISOString(),
     publishedAt: data.publishedAt || data.createdAt || new Date().toISOString(),
@@ -165,7 +165,7 @@ export async function createStory(payload: CreateStoryPayload): Promise<Story> {
       const updatedList = [story, ...list.filter((s) => s.id !== story.id)];
       localStorage.setItem("inkoma_custom_stories", JSON.stringify(updatedList));
       localStorage.removeItem("inkoma_draft_story");
-    } catch {}
+    } catch { }
   }
 
   return story;
@@ -294,13 +294,13 @@ export async function listStories(options: ListStoriesOptions = {}): Promise<Pag
     const local =
       typeof window !== "undefined"
         ? (() => {
-            try {
-              const raw = localStorage.getItem("inkoma_custom_stories");
-              return raw ? JSON.parse(raw) : [];
-            } catch {
-              return [];
-            }
-          })()
+          try {
+            const raw = localStorage.getItem("inkoma_custom_stories");
+            return raw ? JSON.parse(raw) : [];
+          } catch {
+            return [];
+          }
+        })()
         : [];
 
     return {
@@ -409,7 +409,7 @@ export async function getStoryById(idOrSlug: string): Promise<Story | null> {
         );
         if (match) return normalizeStory(match);
       }
-    } catch {}
+    } catch { }
   }
 
   return null;
@@ -433,7 +433,7 @@ export async function updateStory(
       const list: Story[] = existing ? JSON.parse(existing) : [];
       const updated = list.map((s) => (s.id === id ? { ...s, ...story } : s));
       localStorage.setItem("inkoma_custom_stories", JSON.stringify(updated));
-    } catch {}
+    } catch { }
   }
 
   return story;
@@ -458,19 +458,22 @@ export async function deleteStory(id: string): Promise<boolean> {
         const updated = list.filter((s) => s.id !== id);
         localStorage.setItem("inkoma_custom_stories", JSON.stringify(updated));
       }
-    } catch {}
+    } catch { }
   }
 
   return true;
 }
 
 /**
- * Fetches stories created by a specific author (GET /api/v1/stories?author=:username)
+ * Fetches stories created by a specific author (GET /api/v1/stories?author=:username&status=all)
  */
-export async function getStoriesByAuthor(authorIdOrUsername: string): Promise<Story[]> {
-  const localCustom: Story[] =
-    typeof window !== "undefined"
-      ? (() => {
+  export async function getStoriesByAuthor(
+    authorIdOrUsername: string,
+    username?: string
+  ): Promise<Story[]> {
+    const localCustom: Story[] =
+      typeof window !== "undefined"
+        ? (() => {
           try {
             const raw = localStorage.getItem("inkoma_custom_stories");
             return raw ? JSON.parse(raw) : [];
@@ -478,316 +481,323 @@ export async function getStoriesByAuthor(authorIdOrUsername: string): Promise<St
             return [];
           }
         })()
-      : [];
+        : [];
 
-  try {
-    const res = await apiClient.get<any>("/stories", {
-      params: {
-        author: authorIdOrUsername,
-        authorId: authorIdOrUsername,
-      },
-    });
-    const rawList = res?.data?.stories || res?.stories || (Array.isArray(res) ? res : []);
-    if (Array.isArray(rawList)) {
-      return rawList.map(normalizeStory);
-    }
-  } catch (error) {
-    console.warn("[StoryService] Error fetching author stories from backend:", error);
-  }
+    const query = (username || authorIdOrUsername || "").toLowerCase();
+    const matchingLocal = localCustom
+      .filter(
+        (s: Story) =>
+          s.authorId === authorIdOrUsername ||
+          (s.authorName && s.authorName.toLowerCase() === query) ||
+          (s.authorPenName && s.authorPenName.toLowerCase() === query) ||
+          !s.authorId
+      )
+      .map(normalizeStory);
 
-  const query = (authorIdOrUsername || "").toLowerCase();
-  return localCustom
-    .filter(
-      (s: Story) =>
-        s.authorId === authorIdOrUsername ||
-        (s.authorName && s.authorName.toLowerCase() === query) ||
-        (s.authorPenName && s.authorPenName.toLowerCase() === query) ||
-        !s.authorId
-    )
-    .map(normalizeStory);
-}
-
-/**
- * Saves a chapter draft into story chapters
- */
-export async function saveChapterDraft(
-  storyId: string,
-  chapterData: Partial<StoryChapter>
-): Promise<string> {
-  const chapterId = chapterData.id || `chapter-${chapterData.number || Date.now()}`;
-  const wordCount = chapterData.content
-    ? chapterData.content.trim().split(/\s+/).filter(Boolean).length
-    : 0;
-
-  const payload = {
-    id: chapterId,
-    storyId,
-    number: chapterData.number || chapterData.chapterNumber || 1,
-    chapterNumber: chapterData.chapterNumber || chapterData.number || 1,
-    title: chapterData.title || `Chapter ${chapterData.number || 1}`,
-    summary: chapterData.summary || chapterData.synopsis || "",
-    synopsis: chapterData.synopsis || chapterData.summary || "",
-    content: chapterData.content || "",
-    wordCount,
-    estimatedReadTime:
-      chapterData.estimatedReadTime || Math.max(1, Math.ceil(wordCount / 200)),
-    status: chapterData.status || "draft",
-    updatedAt: new Date().toISOString(),
-  };
-
-  try {
-    await apiClient.put(`/stories/${storyId}/chapters/${chapterId}`, payload);
-  } catch (error) {
-    console.warn(`[StoryService] Backend save chapter ${chapterId} error, saving locally:`, error);
-  }
-
-  return chapterId;
-}
-
-/**
- * Fetches story preview with chapters
- */
-export async function getStoryPreview(storyId: string): Promise<{
-  story: Story | null;
-  chapters: StoryChapter[];
-}> {
-  const story = await getStoryById(storyId);
-  if (story) {
-    return { story, chapters: story.chapters || [] };
-  }
-
-  return { story: null, chapters: [] };
-}
-
-/**
- * Publishes a story by updating status to 'published'
- */
-export async function publishStory(storyId: string): Promise<void> {
-  try {
-    await updateStory(storyId, { status: "ongoing" });
-  } catch (error) {
-    console.warn("[StoryService] Failed to publish on backend, updating locally:", error);
-  }
-}
-
-/**
- * Toggles the editorial featured flag on a story (admin only).
- * PUT /api/v1/sections/:storyId/featured
- */
-export async function toggleStoryFeatured(storyId: string, featured: boolean): Promise<Story | null> {
-  try {
-    const res = await apiClient.put<any>(
-      `/sections/${encodeURIComponent(storyId)}/featured`,
-      { featured }
-    );
-    const rawStory = res?.data?.story || res?.data || res?.story || res;
-    if (rawStory && (rawStory._id || rawStory.id || rawStory.title)) {
-      return normalizeStory(rawStory);
-    }
-    return null;
-  } catch (error) {
-    console.warn(`[StoryService] Failed to toggle featured for ${storyId}:`, error);
-    return null;
-  }
-}
-
-/**
- * Fetches published chapter list for a story
- */
-export async function getStoryChapters(storyId: string): Promise<StoryChapter[]> {
-  try {
-    const story = await getStoryById(storyId);
-    if (story?.chapters && story.chapters.length > 0) {
-      return story.chapters;
-    }
-  } catch (error) {
-    console.warn("[StoryService] Error fetching chapters from backend:", error);
-  }
-
-  return [];
-}
-
-/**
- * Fetches a single chapter's content
- */
-export async function getChapterContent(
-  storyId: string,
-  chapterNumber: number
-): Promise<StoryChapter | null> {
-  const story = await getStoryById(storyId);
-  if (story?.chapters) {
-    const chapter = story.chapters.find(
-      (c) => c.number === chapterNumber || c.chapterNumber === chapterNumber
-    );
-    if (chapter) return chapter;
-  }
-  return null;
-}
-
-/**
- * Toggle bookmark for a user on a story
- */
-export async function toggleBookmark(
-  userId: string,
-  storyId: string
-): Promise<{ isBookmarked: boolean }> {
-  try {
-    const res = await apiClient.post<{ isBookmarked: boolean }>(`/stories/${storyId}/bookmark`, {
-      userId,
-    });
-    return res;
-  } catch {
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem("inkoma_bookmarks");
-        const list: string[] = raw ? JSON.parse(raw) : [];
-        const isBookmarked = list.includes(storyId);
-        const next = isBookmarked ? list.filter((id) => id !== storyId) : [...list, storyId];
-        localStorage.setItem("inkoma_bookmarks", JSON.stringify(next));
-        return { isBookmarked: !isBookmarked };
-      } catch {}
-    }
-    return { isBookmarked: true };
-  }
-}
-
-/**
- * Toggle like for a user on a story
- */
-export async function toggleLike(
-  userId: string,
-  storyId: string
-): Promise<{ isLiked: boolean }> {
-  try {
-    const res = await apiClient.post<{ isLiked: boolean }>(`/stories/${storyId}/like`, {
-      userId,
-    });
-    return res;
-  } catch {
-    if (typeof window !== "undefined") {
-      try {
-        const raw = localStorage.getItem("inkoma_likes");
-        const list: string[] = raw ? JSON.parse(raw) : [];
-        const isLiked = list.includes(storyId);
-        const next = isLiked ? list.filter((id) => id !== storyId) : [...list, storyId];
-        localStorage.setItem("inkoma_likes", JSON.stringify(next));
-        return { isLiked: !isLiked };
-      } catch {}
-    }
-    return { isLiked: true };
-  }
-}
-
-// ─── PDF Extraction & Import Engine ──────────────────────────────────────────
-
-export interface ParsedPdfChapter {
-  number: number;
-  chapterNumber?: number;
-  title: string;
-  content: string;
-  wordCount: number;
-  readTime?: number;
-  estimatedReadTime?: number;
-  summary?: string;
-  synopsis?: string;
-}
-
-export interface ParsedPdfResult {
-  detectedTitle?: string;
-  title?: string;
-  totalChapters: number;
-  totalWordCount: number;
-  estimatedTotalReadTime: number;
-  chapters: ParsedPdfChapter[];
-}
-
-export interface ImportPdfPayload {
-  title?: string;
-  subtitle?: string;
-  synopsis?: string;
-  mainGenre?: string;
-  subGenres?: string[];
-  storyLanguage?: string;
-  tradition?: string;
-  targetAudience?: string;
-  ageRating?: string;
-  coverImage?: string;
-  status?: StoryStatus | "draft" | "ongoing" | "completed";
-}
-
-/**
- * Parses an uploaded PDF manuscript via POST /api/v1/stories/parse-pdf
- * Extracts document streams, segments chapters, detects headings,
- * and computes word counts and reading metrics without saving to database.
- */
-export async function parsePdfManuscript(file: File): Promise<ParsedPdfResult> {
-  if (file.size > 25 * 1024 * 1024) {
-    throw new Error("PDF manuscript exceeds the maximum allowed size of 25MB.");
-  }
-  if (file.type && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-    throw new Error("Invalid file format. Please upload a valid PDF manuscript (.pdf).");
-  }
-
-  const formData = new FormData();
-  formData.append("file", file);
-
-  const res = await apiClient.upload<any>("/stories/parse-pdf", formData);
-  const data = res?.data || res || {};
-
-  const chapters: ParsedPdfChapter[] = (data.chapters || []).map((c: any, idx: number) => ({
-    number: Number(c.number || c.chapterNumber || idx + 1),
-    chapterNumber: Number(c.number || c.chapterNumber || idx + 1),
-    title: c.title || `Chapter ${idx + 1}`,
-    content: c.content || "",
-    wordCount: Number(c.wordCount || (c.content ? c.content.trim().split(/\s+/).filter(Boolean).length : 0)),
-    readTime: Number(c.readTime || c.estimatedReadTime || Math.ceil((c.wordCount || 1) / 200)),
-    estimatedReadTime: Number(c.estimatedReadTime || c.readTime || Math.ceil((c.wordCount || 1) / 200)),
-    summary: c.summary || c.synopsis || (c.content ? c.content.slice(0, 280).trim() + "..." : ""),
-    synopsis: c.synopsis || c.summary || (c.content ? c.content.slice(0, 280).trim() + "..." : ""),
-  }));
-
-  const totalWords = data.totalWordCount || chapters.reduce((acc, c) => acc + c.wordCount, 0);
-
-  return {
-    detectedTitle: data.detectedTitle || data.title || file.name.replace(/\.[^/.]+$/, ""),
-    totalChapters: data.totalChapters || chapters.length,
-    totalWordCount: totalWords,
-    estimatedTotalReadTime: data.estimatedTotalReadTime || Math.ceil(totalWords / 200),
-    chapters,
-  };
-}
-
-/**
- * Parses and imports an uploaded PDF manuscript directly into MongoDB as a draft story
- * via POST /api/v1/stories/import-pdf
- */
-export async function importPdfManuscript(
-  file: File,
-  metadata?: ImportPdfPayload
-): Promise<Story> {
-  if (file.size > 25 * 1024 * 1024) {
-    throw new Error("PDF manuscript exceeds the maximum allowed size of 25MB.");
-  }
-  if (file.type && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-    throw new Error("Invalid file format. Please upload a valid PDF manuscript (.pdf).");
-  }
-
-  const formData = new FormData();
-  formData.append("file", file);
-
-  if (metadata) {
-    Object.entries(metadata).forEach(([k, v]) => {
-      if (v !== undefined && v !== null) {
-        if (Array.isArray(v)) {
-          formData.append(k, JSON.stringify(v));
-        } else {
-          formData.append(k, String(v));
-        }
+    try {
+      const res = await apiClient.get<any>("/stories", {
+        params: {
+          author: username || authorIdOrUsername,
+          authorId: authorIdOrUsername,
+          status: "all",
+          limit: 50,
+        },
+      });
+      const rawList = res?.data?.stories || res?.stories || (Array.isArray(res) ? res : []);
+      if (Array.isArray(rawList)) {
+        const remoteStories = rawList.map(normalizeStory);
+        const remoteIds = new Set(remoteStories.map((s) => s.id));
+        const unsyncedLocal = matchingLocal.filter((s) => !remoteIds.has(s.id));
+        return [...remoteStories, ...unsyncedLocal];
       }
-    });
+    } catch (error) {
+      console.warn("[StoryService] Error fetching author stories from backend:", error);
+    }
+
+    return matchingLocal;
   }
 
-  const res = await apiClient.upload<any>("/stories/import-pdf", formData);
-  const storyData = res?.data || res || {};
-  return normalizeStory(storyData);
-}
+  /**
+   * Saves a chapter draft into story chapters
+   */
+  export async function saveChapterDraft(
+    storyId: string,
+    chapterData: Partial<StoryChapter>
+  ): Promise<string> {
+    const chapterId = chapterData.id || `chapter-${chapterData.number || Date.now()}`;
+    const wordCount = chapterData.content
+      ? chapterData.content.trim().split(/\s+/).filter(Boolean).length
+      : 0;
+
+    const payload = {
+      id: chapterId,
+      storyId,
+      number: chapterData.number || chapterData.chapterNumber || 1,
+      chapterNumber: chapterData.chapterNumber || chapterData.number || 1,
+      title: chapterData.title || `Chapter ${chapterData.number || 1}`,
+      summary: chapterData.summary || chapterData.synopsis || "",
+      synopsis: chapterData.synopsis || chapterData.summary || "",
+      content: chapterData.content || "",
+      wordCount,
+      estimatedReadTime:
+        chapterData.estimatedReadTime || Math.max(1, Math.ceil(wordCount / 200)),
+      status: chapterData.status || "draft",
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      await apiClient.put(`/stories/${storyId}/chapters/${chapterId}`, payload);
+    } catch (error) {
+      console.warn(`[StoryService] Backend save chapter ${chapterId} error, saving locally:`, error);
+    }
+
+    return chapterId;
+  }
+
+  /**
+   * Fetches story preview with chapters
+   */
+  export async function getStoryPreview(storyId: string): Promise<{
+    story: Story | null;
+    chapters: StoryChapter[];
+  }> {
+    const story = await getStoryById(storyId);
+    if (story) {
+      return { story, chapters: story.chapters || [] };
+    }
+
+    return { story: null, chapters: [] };
+  }
+
+  /**
+   * Publishes a story by updating status to 'published'
+   */
+  export async function publishStory(storyId: string): Promise<void> {
+    try {
+      await updateStory(storyId, { status: "ongoing" });
+    } catch (error) {
+      console.warn("[StoryService] Failed to publish on backend, updating locally:", error);
+    }
+  }
+
+  /**
+   * Toggles the editorial featured flag on a story (admin only).
+   * PUT /api/v1/sections/:storyId/featured
+   */
+  export async function toggleStoryFeatured(storyId: string, featured: boolean): Promise<Story | null> {
+    try {
+      const res = await apiClient.put<any>(
+        `/sections/${encodeURIComponent(storyId)}/featured`,
+        { featured }
+      );
+      const rawStory = res?.data?.story || res?.data || res?.story || res;
+      if (rawStory && (rawStory._id || rawStory.id || rawStory.title)) {
+        return normalizeStory(rawStory);
+      }
+      return null;
+    } catch (error) {
+      console.warn(`[StoryService] Failed to toggle featured for ${storyId}:`, error);
+      return null;
+    }
+  }
+
+  /**
+   * Fetches published chapter list for a story
+   */
+  export async function getStoryChapters(storyId: string): Promise<StoryChapter[]> {
+    try {
+      const story = await getStoryById(storyId);
+      if (story?.chapters && story.chapters.length > 0) {
+        return story.chapters;
+      }
+    } catch (error) {
+      console.warn("[StoryService] Error fetching chapters from backend:", error);
+    }
+
+    return [];
+  }
+
+  /**
+   * Fetches a single chapter's content
+   */
+  export async function getChapterContent(
+    storyId: string,
+    chapterNumber: number
+  ): Promise<StoryChapter | null> {
+    const story = await getStoryById(storyId);
+    if (story?.chapters) {
+      const chapter = story.chapters.find(
+        (c) => c.number === chapterNumber || c.chapterNumber === chapterNumber
+      );
+      if (chapter) return chapter;
+    }
+    return null;
+  }
+
+  /**
+   * Toggle bookmark for a user on a story
+   */
+  export async function toggleBookmark(
+    userId: string,
+    storyId: string
+  ): Promise<{ isBookmarked: boolean }> {
+    try {
+      const res = await apiClient.post<{ isBookmarked: boolean }>(`/stories/${storyId}/bookmark`, {
+        userId,
+      });
+      return res;
+    } catch {
+      if (typeof window !== "undefined") {
+        try {
+          const raw = localStorage.getItem("inkoma_bookmarks");
+          const list: string[] = raw ? JSON.parse(raw) : [];
+          const isBookmarked = list.includes(storyId);
+          const next = isBookmarked ? list.filter((id) => id !== storyId) : [...list, storyId];
+          localStorage.setItem("inkoma_bookmarks", JSON.stringify(next));
+          return { isBookmarked: !isBookmarked };
+        } catch { }
+      }
+      return { isBookmarked: true };
+    }
+  }
+
+  /**
+   * Toggle like for a user on a story
+   */
+  export async function toggleLike(
+    userId: string,
+    storyId: string
+  ): Promise<{ isLiked: boolean }> {
+    try {
+      const res = await apiClient.post<{ isLiked: boolean }>(`/stories/${storyId}/like`, {
+        userId,
+      });
+      return res;
+    } catch {
+      if (typeof window !== "undefined") {
+        try {
+          const raw = localStorage.getItem("inkoma_likes");
+          const list: string[] = raw ? JSON.parse(raw) : [];
+          const isLiked = list.includes(storyId);
+          const next = isLiked ? list.filter((id) => id !== storyId) : [...list, storyId];
+          localStorage.setItem("inkoma_likes", JSON.stringify(next));
+          return { isLiked: !isLiked };
+        } catch { }
+      }
+      return { isLiked: true };
+    }
+  }
+
+  // ─── PDF Extraction & Import Engine ──────────────────────────────────────────
+
+  export interface ParsedPdfChapter {
+    number: number;
+    chapterNumber?: number;
+    title: string;
+    content: string;
+    wordCount: number;
+    readTime?: number;
+    estimatedReadTime?: number;
+    summary?: string;
+    synopsis?: string;
+  }
+
+  export interface ParsedPdfResult {
+    detectedTitle?: string;
+    title?: string;
+    totalChapters: number;
+    totalWordCount: number;
+    estimatedTotalReadTime: number;
+    chapters: ParsedPdfChapter[];
+  }
+
+  export interface ImportPdfPayload {
+    title?: string;
+    subtitle?: string;
+    synopsis?: string;
+    mainGenre?: string;
+    subGenres?: string[];
+    storyLanguage?: string;
+    tradition?: string;
+    targetAudience?: string;
+    ageRating?: string;
+    coverImage?: string;
+    status?: StoryStatus | "draft" | "ongoing" | "completed";
+  }
+
+  /**
+   * Parses an uploaded PDF manuscript via POST /api/v1/stories/parse-pdf
+   * Extracts document streams, segments chapters, detects headings,
+   * and computes word counts and reading metrics without saving to database.
+   */
+  export async function parsePdfManuscript(file: File): Promise<ParsedPdfResult> {
+    if (file.size > 25 * 1024 * 1024) {
+      throw new Error("PDF manuscript exceeds the maximum allowed size of 25MB.");
+    }
+    if (file.type && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      throw new Error("Invalid file format. Please upload a valid PDF manuscript (.pdf).");
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const res = await apiClient.upload<any>("/stories/parse-pdf", formData);
+    const data = res?.data || res || {};
+
+    const chapters: ParsedPdfChapter[] = (data.chapters || []).map((c: any, idx: number) => ({
+      number: Number(c.number || c.chapterNumber || idx + 1),
+      chapterNumber: Number(c.number || c.chapterNumber || idx + 1),
+      title: c.title || `Chapter ${idx + 1}`,
+      content: c.content || "",
+      wordCount: Number(c.wordCount || (c.content ? c.content.trim().split(/\s+/).filter(Boolean).length : 0)),
+      readTime: Number(c.readTime || c.estimatedReadTime || Math.ceil((c.wordCount || 1) / 200)),
+      estimatedReadTime: Number(c.estimatedReadTime || c.readTime || Math.ceil((c.wordCount || 1) / 200)),
+      summary: c.summary || c.synopsis || (c.content ? c.content.slice(0, 280).trim() + "..." : ""),
+      synopsis: c.synopsis || c.summary || (c.content ? c.content.slice(0, 280).trim() + "..." : ""),
+    }));
+
+    const totalWords = data.totalWordCount || chapters.reduce((acc, c) => acc + c.wordCount, 0);
+
+    return {
+      detectedTitle: data.detectedTitle || data.title || file.name.replace(/\.[^/.]+$/, ""),
+      totalChapters: data.totalChapters || chapters.length,
+      totalWordCount: totalWords,
+      estimatedTotalReadTime: data.estimatedTotalReadTime || Math.ceil(totalWords / 200),
+      chapters,
+    };
+  }
+
+  /**
+   * Parses and imports an uploaded PDF manuscript directly into MongoDB as a draft story
+   * via POST /api/v1/stories/import-pdf
+   */
+  export async function importPdfManuscript(
+    file: File,
+    metadata?: ImportPdfPayload
+  ): Promise<Story> {
+    if (file.size > 25 * 1024 * 1024) {
+      throw new Error("PDF manuscript exceeds the maximum allowed size of 25MB.");
+    }
+    if (file.type && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      throw new Error("Invalid file format. Please upload a valid PDF manuscript (.pdf).");
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    if (metadata) {
+      Object.entries(metadata).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) {
+          if (Array.isArray(v)) {
+            formData.append(k, JSON.stringify(v));
+          } else {
+            formData.append(k, String(v));
+          }
+        }
+      });
+    }
+
+    const res = await apiClient.upload<any>("/stories/import-pdf", formData);
+    const storyData = res?.data || res || {};
+    return normalizeStory(storyData);
+  }

@@ -96,92 +96,97 @@ export default function StudioPage() {
   const { user: authUser, profile } = useAuth();
 
   const [stories, setStories] = useState<Story[]>([]);
+  const [loadingStories, setLoadingStories] = useState(true);
 
   useEffect(() => {
     let isMounted = true;
     async function loadStories() {
+      setLoadingStories(true);
       if (authUser?.id) {
         try {
-          const authorStories = await getStoriesByAuthor(authUser.id);
-          if (isMounted && authorStories.length > 0) {
-            setStories(authorStories);
-            return;
+            const authorStories = await getStoriesByAuthor(authUser.id, profile?.username);
+            if (isMounted) {
+              setStories(authorStories);
+              setLoadingStories(false);
+              return;
+            }
+          } catch (err) {
+            console.warn("[StudioPage] Load error:", err);
           }
-        } catch (err) {
-          console.warn("[StudioPage] Load error:", err);
         }
-      }
 
       try {
-        const stored = localStorage.getItem("inkoma_custom_stories");
-        if (stored && isMounted) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setStories(parsed);
-            return;
+          const stored = localStorage.getItem("inkoma_custom_stories");
+          if (stored && isMounted) {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setStories(parsed);
+              setLoadingStories(false);
+              return;
+            }
           }
+        } catch { }
+
+        if (isMounted) {
+          setStories([]);
+          setLoadingStories(false);
         }
-      } catch {}
-
-      if (isMounted) {
-        setStories([]);
       }
-    }
 
-    loadStories();
-    return () => {
-      isMounted = false;
-    };
-  }, [authUser?.id]);
+      loadStories();
+      return () => {
+        isMounted = false;
+      };
+}, [authUser?.id, profile?.username]);
 
-  const handleDeleteStory = async (storyId: string, e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (window.confirm("Are you sure you want to permanently delete this story?")) {
-      await deleteStory(storyId);
-      setStories((prev) => prev.filter((s) => s.id !== storyId));
-    }
-  };
+const handleDeleteStory = async (storyId: string, e: React.MouseEvent) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (window.confirm("Are you sure you want to permanently delete this story?")) {
+    await deleteStory(storyId);
+    setStories((prev) => prev.filter((s) => s.id !== storyId));
+  }
+};
 
-  const handleEditStory = (story: Story, e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const firstChapterId = story.chapters?.[0]?.id;
-    router.push(
-      firstChapterId
-        ? `/studio/new/write?storyId=${story.id}&chapterId=${firstChapterId}`
-        : `/studio/new/write?storyId=${story.id}`
-    );
-  };
-
-  // Continue writing: pick a story and land on its last chapter so new chapters can be added.
-  const handleContinueWriting = (story: Story) => {
-    setIsContinuePickerOpen(false);
-    const chapters = story.chapters || [];
-    const lastChapter = chapters[chapters.length - 1];
-    router.push(
-      lastChapter
-        ? `/studio/new/write?storyId=${story.id}&chapterId=${lastChapter.id}`
-        : `/studio/new/write?storyId=${story.id}`
-    );
-  };
-
-  const statsStories = stories.length;
-  const statsChapters = stories.reduce((acc, s) => acc + (s.totalChapters || s.chapters?.length || 0), 0);
-  const statsWords = stories.reduce(
-    (acc, s) =>
-      acc +
-      (s.chapters?.reduce(
-        (w, c) => w + (c.content ? c.content.trim().split(/\s+/).filter(Boolean).length : 0),
-        0
-      ) || 0),
-    0
+const handleEditStory = (story: Story, e: React.MouseEvent) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const firstChapterId = story.chapters?.[0]?.id;
+  router.push(
+    firstChapterId
+      ? `/studio/new/write?storyId=${story.id}&chapterId=${firstChapterId}`
+      : `/studio/new/write?storyId=${story.id}`
   );
-  const statsReaders = profile?.followersCount ?? 0;
+};
 
-  return (
-    <AuthGuard featureName="Creator Studio">
-      <div className="space-y-6 pb-20">
+// Continue writing: pick a story and land on its last chapter so new chapters can be added.
+const handleContinueWriting = (story: Story) => {
+  setIsContinuePickerOpen(false);
+  const chapters = story.chapters || [];
+  const lastChapter = chapters[chapters.length - 1];
+  router.push(
+    lastChapter
+      ? `/studio/new/write?storyId=${story.id}&chapterId=${lastChapter.id}`
+      : `/studio/new/write?storyId=${story.id}`
+  );
+};
+
+const statsStories = stories.length;
+const statsChapters = stories.reduce((acc, s) => acc + (s.totalChapters || s.chapters?.length || 0), 0);
+const statsWords = stories.reduce(
+  (acc, s) =>
+    acc +
+    (s.chapters?.reduce(
+      (w, c) => w + (c.content ? c.content.trim().split(/\s+/).filter(Boolean).length : 0),
+      0
+    ) || 0),
+  0
+);
+const statsReaders = profile?.followersCount ?? 0;
+
+return (
+  <AuthGuard featureName="Creator Studio">
+    <div className="space-y-6 pb-20">
 
       {/* ── 1. Page Header ── */}
       <div className="space-y-0.5 pt-2">
@@ -196,61 +201,68 @@ export default function StudioPage() {
       {/* ── 2. Quick Action Cards ── */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {/* Create New Story */}
-        <Link href="/studio/new">
-          <div className="group flex items-center gap-3 p-4 rounded-2xl border border-stone-200 bg-white hover:border-[#D4AF37]/50 hover:shadow-md transition-all cursor-pointer h-full">
-            <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 flex items-center justify-center shrink-0 group-hover:bg-[#D4AF37]/20 transition-colors">
-              <PenLine className="w-5 h-5 text-[#D4AF37]" />
+          <Link
+            href="/studio/new"
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                localStorage.removeItem("inkoma_editing_story_id");
+              }
+            }}
+          >
+            <div className="group flex items-center gap-3 p-4 rounded-2xl border border-stone-200 bg-white hover:border-[#D4AF37]/50 hover:shadow-md transition-all cursor-pointer h-full">
+              <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 flex items-center justify-center shrink-0 group-hover:bg-[#D4AF37]/20 transition-colors">
+                <PenLine className="w-5 h-5 text-[#D4AF37]" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-stone-900 leading-tight">
+                  Create New Story
+                </p>
+                <p className="text-xs text-stone-500 leading-tight mt-0.5">
+                  Start writing your next masterpiece.
+                </p>
+              </div>
+              <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+            </div>
+          </Link>
+
+          {/* Upload PDF Manuscript */}
+          <div
+            onClick={() => setIsPdfUploaderOpen(true)}
+            className="group flex items-center gap-3 p-4 rounded-2xl border border-stone-200 bg-white hover:border-[#D4AF37]/50 hover:shadow-md transition-all cursor-pointer h-full"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/15 flex items-center justify-center shrink-0 group-hover:bg-[#D4AF37]/25 transition-colors">
+              <FileUp className="w-5 h-5 text-[#B8860B]" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-stone-900 leading-tight">
-                Create New Story
+                Upload PDF Story
               </p>
               <p className="text-xs text-stone-500 leading-tight mt-0.5">
-                Start writing your next masterpiece.
+                Auto-segment chapters &amp; stats.
               </p>
             </div>
             <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
           </div>
-        </Link>
 
-        {/* Upload PDF Manuscript */}
-        <div
-          onClick={() => setIsPdfUploaderOpen(true)}
-          className="group flex items-center gap-3 p-4 rounded-2xl border border-stone-200 bg-white hover:border-[#D4AF37]/50 hover:shadow-md transition-all cursor-pointer h-full"
-        >
-          <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/15 flex items-center justify-center shrink-0 group-hover:bg-[#D4AF37]/25 transition-colors">
-            <FileUp className="w-5 h-5 text-[#B8860B]" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-stone-900 leading-tight">
-              Upload PDF Story
-            </p>
-            <p className="text-xs text-stone-500 leading-tight mt-0.5">
-              Auto-segment chapters &amp; stats.
-            </p>
-          </div>
-          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-        </div>
-
-        {/* Continue Writing */}
-        <button
-          type="button"
-          onClick={() => setIsContinuePickerOpen(true)}
-          className="group flex items-center gap-3 p-4 rounded-2xl border border-stone-200 bg-white hover:border-[#D4AF37]/50 hover:shadow-md transition-all cursor-pointer h-full w-full text-left"
-        >
-          <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 flex items-center justify-center shrink-0 group-hover:bg-[#D4AF37]/20 transition-colors">
-            <BookOpen className="w-5 h-5 text-[#D4AF37]" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-stone-900 leading-tight">
-              Continue Writing
-            </p>
-            <p className="text-xs text-stone-500 leading-tight mt-0.5">
-              Pick a story and add more chapters.
-            </p>
-          </div>
-          <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
-        </button>
+          {/* Continue Writing */}
+          <button
+            type="button"
+            onClick={() => setIsContinuePickerOpen(true)}
+            className="group flex items-center gap-3 p-4 rounded-2xl border border-stone-200 bg-white hover:border-[#D4AF37]/50 hover:shadow-md transition-all cursor-pointer h-full w-full text-left"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 flex items-center justify-center shrink-0 group-hover:bg-[#D4AF37]/20 transition-colors">
+              <BookOpen className="w-5 h-5 text-[#D4AF37]" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-stone-900 leading-tight">
+                Continue Writing
+              </p>
+              <p className="text-xs text-stone-500 leading-tight mt-0.5">
+                Pick a story and add more chapters.
+              </p>
+            </div>
+            <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+          </button>
       </div>
 
       {/* ── 3. Writing Overview ── */}
@@ -276,11 +288,10 @@ export default function StudioPage() {
                       setOverviewPeriod(p);
                       setShowPeriodMenu(false);
                     }}
-                    className={`w-full text-left px-4 py-2 text-xs font-medium hover:bg-stone-50 transition-colors ${
-                      p === overviewPeriod
+                    className={`w-full text-left px-4 py-2 text-xs font-medium hover:bg-stone-50 transition-colors ${p === overviewPeriod
                         ? "text-[#D4AF37] font-bold"
                         : "text-stone-700"
-                    }`}
+                      }`}
                   >
                     {p}
                   </button>
@@ -376,104 +387,135 @@ export default function StudioPage() {
         </div>
 
         {/* Story cards */}
-        <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden divide-y divide-stone-100">
-          {stories.map((story) => {
-            const progress = storyProgress(story);
-            const statusCfg =
-              STATUS_CONFIG[story.status] ?? STATUS_CONFIG.draft;
-            const updatedLabel =
-              story.status === "ongoing"
-                ? "Last updated 2 days ago"
-                : story.status === "completed"
-                ? "Last updated 1 week ago"
-                : "Last updated 3 days ago";
-
-            return (
-              <Link
-                key={story.id}
-                href={`/story/${story.id}`}
-                className="block p-4 space-y-3 hover:bg-stone-50/70 active:bg-stone-100 transition-colors cursor-pointer group"
-              >
-                {/* Top row: cover + info + actions */}
-                <div className="flex items-start gap-3">
-                  {/* Cover image */}
-                  <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-stone-200 group-hover:border-[#D4AF37]/40 transition-colors">
-                    <Image
-                      src={story.coverImage}
-                      alt={story.title}
-                      fill
-                      className="object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
-
-                  {/* Info */}
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full ${statusCfg.className}`}
-                      >
-                        {statusCfg.label}
-                      </span>
-                      <span className="text-[11px] text-stone-500">
-                        •{" "}
-                        {story.totalChapters ||
-                          story.chapters?.length ||
-                          1}{" "}
-                        Chapters
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-bold text-stone-900 font-serif leading-snug truncate group-hover:text-[#B8860B] transition-colors">
-                      {story.title}
-                    </h3>
-                    <p className="text-[11px] text-stone-400">{updatedLabel}</p>
-                  </div>
-
-                  {/* Stats + overflow menu */}
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className="flex items-center gap-1 text-[11px] text-stone-500">
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>{formatCount(story.readsCount)}</span>
-                    </div>
-                    <div className="flex items-center gap-1 text-[11px] text-stone-500">
-                      <Heart className="w-3.5 h-3.5" />
-                      <span>{formatCount(story.likesCount)}</span>
-                    </div>
-                    {/* Edit Story Button */}
-                    <button
-                      onClick={(e) => handleEditStory(story, e)}
-                      title="Edit Story / Chapters"
-                      className="p-1 rounded-lg text-stone-400 hover:text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-
-                    {/* Delete Story Button */}
-                    <button
-                      onClick={(e) => handleDeleteStory(story.id, e)}
-                      title="Delete Story"
-                      className="p-1 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+        {loadingStories ? (
+          <div className="rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100">
+            {[1, 2].map((i) => (
+              <div key={i} className="p-4 flex items-center gap-3 animate-pulse">
+                <div className="w-14 h-14 rounded-xl bg-stone-100 shrink-0" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-24 bg-stone-100 rounded" />
+                  <div className="h-4 w-48 bg-stone-100 rounded" />
                 </div>
+              </div>
+            ))}
+          </div>
+        ) : stories.length === 0 ? (
+          <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center space-y-3">
+            <BookOpen className="w-9 h-9 text-stone-300 mx-auto" />
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-stone-900 font-serif">
+                No uploaded books yet
+              </p>
+              <p className="text-xs text-stone-500 max-w-sm mx-auto">
+                Create a new story or upload a PDF manuscript to see your books and edit chapters here.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-stone-200 bg-white overflow-hidden divide-y divide-stone-100">
+            {stories.map((story) => {
+              const progress = storyProgress(story);
+              const statusCfg =
+                STATUS_CONFIG[story.status] ?? STATUS_CONFIG.draft;
+              const updatedLabel =
+                story.status === "ongoing"
+                  ? "Last updated 2 days ago"
+                  : story.status === "completed"
+                    ? "Last updated 1 week ago"
+                    : "Last updated 3 days ago";
 
-                {/* Progress bar row */}
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 h-1.5 bg-stone-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#D4AF37] rounded-full transition-all duration-500"
-                      style={{ width: `${progress}%` }}
-                    />
-                  </div>
-                  <span className="text-[11px] font-semibold text-stone-500 shrink-0">
-                    {progress}%
-                  </span>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+              return (
+                <Link
+                  key={story.id}
+                  href={`/story/${story.id}`}
+                  className="block p-4 space-y-3 hover:bg-stone-50/70 active:bg-stone-100 transition-colors cursor-pointer group"
+                >
+                  {/* Top row: cover + info + actions */}
+                  <div className="flex items-start gap-3">
+                    {/* Cover image */}
+                      <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-stone-200 bg-stone-100 flex items-center justify-center group-hover:border-[#D4AF37]/40 transition-colors">
+                        {story.coverImage ? (
+                          <Image
+                            src={story.coverImage}
+                            alt={story.title}
+                            fill
+                            unoptimized
+                            className="object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        ) : (
+                          <BookOpen className="w-5 h-5 text-[#B8860B]" />
+                        )}
+                      </div>
+
+                      {/* Info */}
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full ${statusCfg.className}`}
+                          >
+                            {statusCfg.label}
+                          </span>
+                          <span className="text-[11px] text-stone-500">
+                            •{" "}
+                            {story.totalChapters ||
+                              story.chapters?.length ||
+                              1}{" "}
+                            Chapters
+                          </span>
+                        </div>
+                        <h3 className="text-sm font-bold text-stone-900 font-serif leading-snug truncate group-hover:text-[#B8860B] transition-colors">
+                          {story.title}
+                        </h3>
+                        <p className="text-[11px] text-stone-400">{updatedLabel}</p>
+                      </div>
+
+                      {/* Stats + overflow menu */}
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="flex items-center gap-1 text-[11px] text-stone-500">
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{formatCount(story.readsCount)}</span>
+                        </div>
+                        <div className="flex items-center gap-1 text-[11px] text-stone-500">
+                          <Heart className="w-3.5 h-3.5" />
+                          <span>{formatCount(story.likesCount)}</span>
+                        </div>
+                        {/* Edit Story Button */}
+                        <button
+                          onClick={(e) => handleEditStory(story, e)}
+                          title="Edit Story / Chapters"
+                          className="p-1 rounded-lg text-stone-400 hover:text-[#D4AF37] hover:bg-[#D4AF37]/10 transition-colors"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+
+                        {/* Delete Story Button */}
+                        <button
+                          onClick={(e) => handleDeleteStory(story.id, e)}
+                          title="Delete Story"
+                          className="p-1 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Progress bar row */}
+                    <div className="flex items-center gap-3">
+                      <div className="flex-1 h-1.5 bg-stone-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#D4AF37] rounded-full transition-all duration-500"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+                      <span className="text-[11px] font-semibold text-stone-500 shrink-0">
+                        {progress}%
+                      </span>
+                    </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* ── 5. Writer Tools ── */}
@@ -599,31 +641,36 @@ export default function StudioPage() {
                       onClick={() => handleContinueWriting(story)}
                       className="w-full flex items-center gap-3 p-4 text-left hover:bg-stone-50 transition-colors"
                     >
-                      <div className="relative w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-stone-200">
-                        <Image
-                          src={story.coverImage}
-                          alt={story.title}
-                          fill
-                          className="object-cover"
-                        />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold text-stone-900 font-serif truncate">
-                          {story.title}
-                        </p>
-                        <div className="flex items-center gap-2 text-[11px] text-stone-500">
-                          <span
-                            className={`text-[9px] px-1.5 py-0.5 rounded-full ${statusCfg.className}`}
-                          >
-                            {statusCfg.label}
-                          </span>
-                          <span>
-                            {chapterCount}{" "}
-                            {chapterCount === 1 ? "Chapter" : "Chapters"}
-                          </span>
+                        <div className="relative w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-stone-200 bg-stone-100 flex items-center justify-center">
+                          {story.coverImage ? (
+                            <Image
+                              src={story.coverImage}
+                              alt={story.title}
+                              fill
+                              unoptimized
+                              className="object-cover"
+                            />
+                          ) : (
+                            <BookOpen className="w-4 h-4 text-[#B8860B]" />
+                          )}
                         </div>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold text-stone-900 font-serif truncate">
+                            {story.title}
+                          </p>
+                          <div className="flex items-center gap-2 text-[11px] text-stone-500">
+                            <span
+                              className={`text-[9px] px-1.5 py-0.5 rounded-full ${statusCfg.className}`}
+                            >
+                              {statusCfg.label}
+                            </span>
+                            <span>
+                              {chapterCount}{" "}
+                              {chapterCount === 1 ? "Chapter" : "Chapters"}
+                            </span>
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
                     </button>
                   );
                 })
@@ -643,6 +690,6 @@ export default function StudioPage() {
       />
 
     </div>
-    </AuthGuard>
-  );
+  </AuthGuard>
+);
 }

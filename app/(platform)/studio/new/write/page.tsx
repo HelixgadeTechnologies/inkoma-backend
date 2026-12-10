@@ -249,6 +249,7 @@ function DedicatedChapterWriterContent() {
       const currentDraft = stored ? JSON.parse(stored) : {};
       const updatedDraft = {
         ...currentDraft,
+        id: storyId || currentDraft.id,
         title: storyTitle,
         chapters: chapters,
         selectedChapterId: activeChapter.id,
@@ -340,12 +341,22 @@ function DedicatedChapterWriterContent() {
 
   const handleReturnToStudio = () => {
     saveProgress(3); // return to Step 3: Chapters
-    router.push("/studio/new");
+    const targetStoryId = storyId || initialStoryId;
+    router.push(
+      targetStoryId
+        ? `/studio/new?storyId=${encodeURIComponent(targetStoryId)}&step=3`
+        : "/studio/new"
+    );
   };
 
   const handleGoToReaderPreview = () => {
     saveProgress(4); // navigate to Step 4: Preview!
-    router.push("/studio/new");
+    const targetStoryId = storyId || initialStoryId;
+    router.push(
+      targetStoryId
+        ? `/studio/new?storyId=${encodeURIComponent(targetStoryId)}&step=4`
+        : "/studio/new"
+    );
   };
 
   return (
@@ -600,11 +611,10 @@ function DedicatedChapterWriterContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab("write")}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                  activeTab === "write"
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${activeTab === "write"
                     ? "bg-white dark:bg-[#141318] text-stone-950 dark:text-white shadow-2xs"
                     : "text-stone-600 dark:text-stone-400 hover:text-stone-900"
-                }`}
+                  }`}
               >
                 <Edit3 className="w-3.5 h-3.5 inline mr-1" />
                 Write
@@ -613,11 +623,10 @@ function DedicatedChapterWriterContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab("preview")}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                  activeTab === "preview"
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${activeTab === "preview"
                     ? "bg-white dark:bg-[#141318] text-stone-950 dark:text-white shadow-2xs"
                     : "text-stone-600 dark:text-stone-400 hover:text-stone-900"
-                }`}
+                  }`}
               >
                 <Eye className="w-3.5 h-3.5 inline mr-1" />
                 Formatted
@@ -626,11 +635,10 @@ function DedicatedChapterWriterContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab("split")}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all hidden md:flex items-center ${
-                  activeTab === "split"
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all hidden md:flex items-center ${activeTab === "split"
                     ? "bg-white dark:bg-[#141318] text-stone-950 dark:text-white shadow-2xs"
                     : "text-stone-600 dark:text-stone-400 hover:text-stone-900"
-                }`}
+                  }`}
               >
                 <Columns className="w-3.5 h-3.5 mr-1" />
                 Split

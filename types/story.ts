@@ -71,6 +71,8 @@ export interface Story {
   subGenres: string[];
   triggerWarnings?: string[];
   targetAudience?: string;
+  storyLanguage?: string;
+  ageRating?: string;
   tags: string[];
   difficulty: StoryDifficulty;
   status: StoryStatus;
