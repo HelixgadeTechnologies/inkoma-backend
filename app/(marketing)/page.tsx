@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   getFeaturedStories,
+  getHomeFeed,
   getNewReleases,
   getRecentlyUpdated,
   getRecommendedStories,
@@ -94,13 +95,28 @@ export default function HomePage() {
     let isCancelled = false;
     async function loadFeed() {
       try {
-        const [featured, recommended, newReleases, recentlyUpdated, authors] = await Promise.all([
+        const [
+          featuredList,
+          recommendedList,
+          newReleasesList,
+          recentlyUpdatedList,
+          topAuthorsList,
+          homeFeed,
+        ] = await Promise.all([
           getFeaturedStories(),
           getRecommendedStories(),
           getNewReleases(),
           getRecentlyUpdated(),
           getTopAuthors(),
+          getHomeFeed(),
         ]);
+
+        const featured = featuredList.length > 0 ? featuredList : homeFeed.featured;
+        const recommended = recommendedList.length > 0 ? recommendedList : homeFeed.recommended;
+        const newReleases = newReleasesList.length > 0 ? newReleasesList : homeFeed.newReleases;
+        const recentlyUpdated =
+          recentlyUpdatedList.length > 0 ? recentlyUpdatedList : homeFeed.recentlyUpdated;
+        const authors = topAuthorsList.length > 0 ? topAuthorsList : homeFeed.topAuthors;
 
         if (!isCancelled) {
           setFeaturedStories(

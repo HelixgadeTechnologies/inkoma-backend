@@ -272,6 +272,7 @@ function StudioNewStoryContent() {
 
   const [saved, setSaved] = React.useState(false);
   const [isPublishing, setIsPublishing] = React.useState(false);
+  const [publishError, setPublishError] = React.useState<string | null>(null);
   const [coverFile, setCoverFile] = React.useState<File | null>(null);
   const [isPdfUploaderOpen, setIsPdfUploaderOpen] = React.useState(false);
   const [pdfSuccessBanner, setPdfSuccessBanner] = React.useState<{ title: string; count: number } | null>(null);
@@ -513,13 +514,10 @@ const handleUpdateActiveChapter = (field: keyof StoryChapter, value: any) => {
 const { user, profile } = useAuth();
 
 const handlePublish = async () => {
+  setPublishError(null);
   setIsPublishing(true);
 
   const publishedTag = status === "completed" ? "Completed" : "Ongoing";
-  let newStoryId = `story-${Date.now()}`;
-  const authorId = user?.id || "";
-  const authorName = profile?.displayName || user?.displayName || "Storyteller";
-  const authorAvatar = profile?.avatarUrl || "";
 
   // 1. Upload custom cover image to Cloudinary if file was provided
   let finalCoverUrl = coverImage || COVER_TEMPLATES[0].url;
@@ -531,7 +529,7 @@ const handlePublish = async () => {
     }
   }
 
-  // 2. Submit story payload to POST /api/v1/stories
+  // 2. Submit story payload to POST /api/v1/stories or PUT /api/v1/stories/:id
   const storyPayload: CreateStoryPayload = {
     title: title.trim() || "Untitled Story",
     subtitle: subtitle.trim() || undefined,
@@ -559,82 +557,37 @@ const handlePublish = async () => {
     editingStoryId ||
     (typeof window !== "undefined" ? localStorage.getItem("inkoma_editing_story_id") : null);
 
-  if (activeEditId) {
-    // ── EDIT MODE: update the existing (old) story ──
-    try {
-      const updatedStory = await updateStory(activeEditId, storyPayload);
-      newStoryId = updatedStory?.id || activeEditId;
-    } catch (updateErr) {
-      console.warn("[Studio] Cloud story update error:", updateErr);
-      newStoryId = activeEditId;
-    }
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("inkoma_editing_story_id");
-      localStorage.removeItem("inkoma_draft_story");
-    }
-    setEditingStoryId(null);
-  } else {
-    // ── CREATE MODE: brand-new story ──
-    try {
-      const createdStory = await createStory(storyPayload);
-      if (createdStory?.id) {
-        newStoryId = createdStory.id;
-      }
-    } catch (cloudErr) {
-      console.warn("[Studio] Cloud story creation error, local fallback active:", cloudErr);
-    }
-  }
-
-    const newStory: Story = {
-      id: newStoryId,
-      slug: (title || "untitled-story").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-      title: title.trim() || "Untitled Story",
-      subtitle: subtitle.trim() || undefined,
-      synopsis: synopsis.trim() || "A captivating story on INKOMA.",
-      coverImage: coverImage || COVER_TEMPLATES[0].url,
-      tradition: "Pan-African",
-      mainGenre: mainGenre || "Folklore",
-      subGenres: subGenres,
-      triggerWarnings: selectedTriggerWarnings,
-      targetAudience: targetAudience || "All Ages",
-      tags: [publishedTag, mainGenre, ...subGenres].filter(Boolean),
-      difficulty: "Intermediate",
-      status: status,
-      authorId,
-      authorName,
-      authorPenName: profile?.penName || authorName,
-      authorAvatar,
-      authorBio: profile?.bio || "",
-      publishedAt: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-      updatedAt: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-      estimatedReadTime: chapters.reduce((acc, c) => acc + (c.estimatedReadTime || 1), 0),
-      totalChapters: chapters.length,
-      chaptersCount: chapters.length,
-      chapters: chapters,
-      readsCount: 0,
-      likesCount: 0,
-      bookmarksCount: 0,
-      commentsCount: 0,
-      isInteractive: false,
-      hasAudioNarration: chapters.some((c) => c.hasAudioNarration),
-    };
-
-    if (!activeEditId) {
-      // Only brand-new stories get persisted to the local library
-      try {
-        const existing = localStorage.getItem("inkoma_custom_stories");
-        const list = existing ? JSON.parse(existing) : [];
-        localStorage.setItem("inkoma_custom_stories", JSON.stringify([newStory, ...list]));
+  try {
+    if (activeEditId) {
+      // ── EDIT MODE: update the existing story in the database ──
+      await updateStory(activeEditId, storyPayload);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("inkoma_editing_story_id");
         localStorage.removeItem("inkoma_draft_story");
-      } catch {
-        // ignore
+      }
+      setEditingStoryId(null);
+    } else {
+      // ── CREATE MODE: persist brand-new story to MongoDB ──
+      await createStory(storyPayload);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("inkoma_draft_story");
       }
     }
 
     setIsPublishing(false);
     setSaved(true);
     router.push("/studio");
-  };
+  } catch (err: unknown) {
+    console.error("[Studio] Failed to save story to database:", err);
+    saveDraftToStorage(activeStep);
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Failed to save story to the server. Please check your details and try again.";
+    setPublishError(message);
+    setIsPublishing(false);
+  }
+};
 
     // Filter templates by category & search query
     const filteredTemplates = COVER_TEMPLATES.filter((tpl) => {
@@ -1420,7 +1373,14 @@ const handlePublish = async () => {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between pt-2">
+                {publishError && (
+            <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2.5">
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+              <span>{publishError}</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between pt-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -1430,16 +1390,6 @@ const handlePublish = async () => {
                     <ChevronLeft className="w-4 h-4" /> Back to Cover
                   </Button>
 
-                  {/* Changed from 'Continue to Publish' to 'Preview Story' */}
-                  <Button
-                    type="button"
-                    onClick={() => setActiveStep(4)}
-                    className="bg-[#D4AF37] hover:bg-[#c49f27] text-black text-xs font-bold rounded-xl gap-2 px-7 py-5 shadow-sm"
-                  >
-                    <Eye className="w-4 h-4" />
-                    <span>Preview Story</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </Button>
                   <div className="flex items-center gap-2">
                     {editingStoryId && (
                       <Button
@@ -1926,7 +1876,14 @@ const handlePublish = async () => {
                 </div>
 
                 {/* Navigation Action Buttons */}
-                <div className="flex items-center justify-between pt-2">
+                {publishError && (
+            <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2.5">
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+              <span>{publishError}</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between pt-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -2103,6 +2060,13 @@ const handlePublish = async () => {
                         </li>
                       </ul>
                     </div>
+
+                    {publishError && (
+                      <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2.5">
+                        <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                        <span>{publishError}</span>
+                      </div>
+                    )}
 
                     <div className="pt-4 flex items-center justify-between">
                       <Button

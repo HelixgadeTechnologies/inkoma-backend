@@ -465,15 +465,15 @@ export async function deleteStory(id: string): Promise<boolean> {
 }
 
 /**
- * Fetches stories created by a specific author (GET /api/v1/stories?author=:username&status=all)
+ * Fetches stories created by a specific author (GET /api/v1/stories?author=:username)
  */
-  export async function getStoriesByAuthor(
-    authorIdOrUsername: string,
-    username?: string
-  ): Promise<Story[]> {
-    const localCustom: Story[] =
-      typeof window !== "undefined"
-        ? (() => {
+export async function getStoriesByAuthor(
+  authorIdOrUsername: string,
+  username?: string
+): Promise<Story[]> {
+  const localCustom: Story[] =
+    typeof window !== "undefined"
+      ? (() => {
           try {
             const raw = localStorage.getItem("inkoma_custom_stories");
             return raw ? JSON.parse(raw) : [];
@@ -481,41 +481,58 @@ export async function deleteStory(id: string): Promise<boolean> {
             return [];
           }
         })()
-        : [];
+      : [];
 
-    const query = (username || authorIdOrUsername || "").toLowerCase();
-    const matchingLocal = localCustom
-      .filter(
-        (s: Story) =>
-          s.authorId === authorIdOrUsername ||
-          (s.authorName && s.authorName.toLowerCase() === query) ||
-          (s.authorPenName && s.authorPenName.toLowerCase() === query) ||
-          !s.authorId
-      )
-      .map(normalizeStory);
+  const query = (username || authorIdOrUsername || "").toLowerCase();
+  const matchingLocal = localCustom
+    .filter(
+      (s: Story) =>
+        s.authorId === authorIdOrUsername ||
+        (s.authorName && s.authorName.toLowerCase() === query) ||
+        (s.authorPenName && s.authorPenName.toLowerCase() === query) ||
+        !s.authorId
+    )
+    .map(normalizeStory);
 
-    try {
-      const res = await apiClient.get<any>("/stories", {
-        params: {
-          author: username || authorIdOrUsername,
-          authorId: authorIdOrUsername,
-          status: "all",
-          limit: 50,
-        },
-      });
+  try {
+    const baseParams = {
+      author: username || authorIdOrUsername,
+      authorId: authorIdOrUsername,
+      limit: 50,
+    };
+
+    const [defaultResult, draftResult] = await Promise.allSettled([
+      apiClient.get<any>("/stories", { params: baseParams }),
+      apiClient.get<any>("/stories", { params: { ...baseParams, status: "draft" } }),
+    ]);
+
+    const extractStories = (result: PromiseSettledResult<any>): Story[] => {
+      if (result.status !== "fulfilled") return [];
+      const res = result.value;
       const rawList = res?.data?.stories || res?.stories || (Array.isArray(res) ? res : []);
-      if (Array.isArray(rawList)) {
-        const remoteStories = rawList.map(normalizeStory);
-        const remoteIds = new Set(remoteStories.map((s) => s.id));
-        const unsyncedLocal = matchingLocal.filter((s) => !remoteIds.has(s.id));
-        return [...remoteStories, ...unsyncedLocal];
+      return Array.isArray(rawList) ? rawList.map(normalizeStory) : [];
+    };
+
+    const combined = [...extractStories(defaultResult), ...extractStories(draftResult)];
+    const seenIds = new Set<string>();
+    const remoteStories: Story[] = [];
+    for (const s of combined) {
+      if (!seenIds.has(s.id)) {
+        seenIds.add(s.id);
+        remoteStories.push(s);
       }
-    } catch (error) {
-      console.warn("[StoryService] Error fetching author stories from backend:", error);
     }
 
-    return matchingLocal;
+    if (defaultResult.status === "fulfilled" || draftResult.status === "fulfilled") {
+      const unsyncedLocal = matchingLocal.filter((s) => !seenIds.has(s.id));
+      return [...remoteStories, ...unsyncedLocal];
+    }
+  } catch (error) {
+    console.warn("[StoryService] Error fetching author stories from backend:", error);
   }
+
+  return matchingLocal;
+}
 
   /**
    * Saves a chapter draft into story chapters
