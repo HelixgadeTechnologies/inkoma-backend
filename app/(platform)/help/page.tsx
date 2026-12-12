@@ -328,7 +328,7 @@ export default function HelpCenterPage() {
               })
             ) : (
               <div className="p-8 bg-stone-50 rounded-2xl text-center text-stone-500 text-sm">
-                No matching questions found for "{searchQuery}". Please send us a message below!
+                No matching questions found for &ldquo;{searchQuery}&rdquo;. Please send us a message below!
               </div>
             )}
           </div>

@@ -76,7 +76,7 @@ export default function ForgotPasswordPage() {
                 setEmail(e.target.value);
                 if (errorMessage) setErrorMessage(null);
               }}
-              placeholder="storyteller@inkoma.app"
+              placeholder="storyteller@inkomastories.com"
               className="bg-white border-stone-300 text-stone-900 placeholder:text-stone-400 pl-10 h-11"
             />
             <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />

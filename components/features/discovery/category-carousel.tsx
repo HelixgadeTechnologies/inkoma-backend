@@ -131,20 +131,6 @@ export function CategoryCarousel({
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const [categories, setCategories] = React.useState<CategoryItem[]>(CATEGORIES);
 
-  React.useEffect(() => {
-    if (initialTraditions && initialTraditions.length > 0) {
-      updateWithTraditions(initialTraditions);
-    } else {
-      getStoryTraditions()
-        .then((data) => {
-          if (Array.isArray(data) && data.length > 0) {
-            updateWithTraditions(data);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [initialTraditions]);
-
   const updateWithTraditions = (serverList: TraditionItem[]) => {
     setCategories((prev) =>
       prev.map((cat) => {
@@ -158,6 +144,20 @@ export function CategoryCarousel({
       })
     );
   };
+
+  React.useEffect(() => {
+    if (initialTraditions && initialTraditions.length > 0) {
+      updateWithTraditions(initialTraditions);
+    } else {
+      getStoryTraditions()
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) {
+            updateWithTraditions(data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [initialTraditions]);
 
   const handleScroll = (direction: "left" | "right") => {
     if (scrollRef.current) {

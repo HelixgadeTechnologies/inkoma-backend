@@ -294,7 +294,7 @@ export default function SupportInkomaPage() {
           {activeMethod === "bank_transfer" && (
             <div className="space-y-6 animate-in fade-in duration-300">
               <p className="text-xs text-stone-600 leading-relaxed">
-                You can make a direct bank deposit or wire transfer to our official foundation bank accounts. Please specify <span className="font-extrabold text-stone-900">"INKOMA Support"</span> in the payment narration.
+                You can make a direct bank deposit or wire transfer to our official foundation bank accounts. Please specify <span className="font-extrabold text-stone-900">&ldquo;INKOMA Support&rdquo;</span> in the payment narration.
               </p>
 
               {/* Local Account Box */}

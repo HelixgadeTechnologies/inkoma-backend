@@ -765,7 +765,7 @@ const handlePublish = async () => {
                       <div>
                         <p className="font-bold">Manuscript Loaded Successfully!</p>
                         <p className="text-emerald-700">
-                          "{pdfSuccessBanner.title}" has been populated with {pdfSuccessBanner.count} chapters.
+                          &ldquo;{pdfSuccessBanner.title}&rdquo; has been populated with {pdfSuccessBanner.count} chapters.
                         </p>
                       </div>
                     </div>

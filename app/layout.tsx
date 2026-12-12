@@ -3,6 +3,9 @@ import { siteConfig } from "@/config/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    siteConfig.url.startsWith("http") ? siteConfig.url : `https://${siteConfig.url}`
+  ),
   title: {
     default: siteConfig.title,
     template: `%s | ${siteConfig.name}`,
@@ -30,11 +33,13 @@ export const metadata: Metadata = {
     title: siteConfig.title,
     description: siteConfig.description,
     siteName: siteConfig.name,
+    images: [{ url: siteConfig.ogImage }],
   },
   twitter: {
     card: "summary_large_image",
     title: siteConfig.title,
     description: siteConfig.description,
+    images: [siteConfig.ogImage],
     creator: "@inkomastories",
   },
   icons: {

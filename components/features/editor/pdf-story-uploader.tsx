@@ -464,7 +464,7 @@ export function PdfStoryUploader({
                         {isExpanded && (
                           <div className="mt-2.5 pt-2 border-t border-stone-100 text-xs text-stone-600 leading-relaxed font-sans bg-stone-50/80 p-2.5 rounded-xl">
                             <p className="line-clamp-3 italic">
-                              "{chap.summary || chap.content.slice(0, 260)}..."
+                              &ldquo;{chap.summary || chap.content.slice(0, 260)}...&rdquo;
                             </p>
                           </div>
                         )}
@@ -523,7 +523,7 @@ export function PdfStoryUploader({
                   Draft Story Created!
                 </h3>
                 <p className="text-xs text-stone-600 leading-relaxed">
-                  <span className="font-bold text-stone-900">"{editedTitle}"</span> has been imported with{" "}
+                  <span className="font-bold text-stone-900">&ldquo;{editedTitle}&rdquo;</span> has been imported with{" "}
                   {parseResult?.totalChapters} chapters and {parseResult?.totalWordCount.toLocaleString()} words.
                 </p>
               </div>

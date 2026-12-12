@@ -450,26 +450,6 @@ export async function sendPasswordResetOtp(
 }
 
 /**
- * Verify a 6-digit OTP for password recovery
- */
-export async function verifyPasswordResetOtp(
-  email: string,
-  otp: string
-): Promise<{ success: boolean; valid: boolean; message: string }> {
-  const res = await fetch("/api/auth/verify-otp", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: email.trim().toLowerCase(), otp: otp.trim() }),
-  });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.success) {
-    throw new Error(data.message || "Invalid or expired verification code.");
-  }
-  return { success: true, valid: Boolean(data.valid), message: data.message };
-}
-
-/**
  * Reset password using verified OTP and new password via backend
  */
 export async function resetPasswordWithOtp(
