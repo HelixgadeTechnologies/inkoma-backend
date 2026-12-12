@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useStory, useStoryStore } from "@/hooks/useStory";
@@ -12,6 +12,10 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
+  Layers,
+  X,
   Heart,
   Share2,
   Bookmark,
@@ -21,22 +25,30 @@ import {
   Check,
   Maximize2,
   Minimize2,
-  BookOpenCheck,
   Send,
   CornerDownRight,
   ThumbsUp,
   Pencil,
   Loader2,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AudioPlayer } from "@/components/features/reader/audio-player";
 import { TypographyCustomizer } from "@/components/features/reader/typography-customizer";
 import { ChapterNavigator } from "@/components/features/reader/chapter-navigator";
 import { AuthGuard } from "@/components/shared/auth-guard";
-import { getStoryComments, postStoryComment, toggleCommentLike } from "@/src/services/commentService";
+import {
+  getStoryComments,
+  postStoryComment,
+  toggleCommentLike,
+  deleteStoryComment,
+  isCommentAuthor,
+} from "@/src/services/commentService";
 
 interface CommentReply {
   id: string;
+  authorId?: string;
+  authorUsername?: string;
   author: string;
   avatar: string;
   text: string;
@@ -47,6 +59,8 @@ interface CommentReply {
 
 interface CommentItem {
   id: string;
+  authorId?: string;
+  authorUsername?: string;
   author: string;
   avatar: string;
   text: string;
@@ -66,10 +80,11 @@ export default function ChapterReaderPage() {
 
   // Active Chapter State
   const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
+  const [hasAppliedInitialChapter, setHasAppliedInitialChapter] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
 
-  // Focus Read Mode State
-  const [isFocusReadMode, setIsFocusReadMode] = useState(false);
+  // Focus Read Mode State (default to Focus Mode when opening the reader)
+  const [isFocusReadMode, setIsFocusReadMode] = useState(true);
 
   const { user, profile } = useAuth();
   const isAuthorViewing = isStoryAuthor(currentStory, user, profile);
@@ -78,28 +93,67 @@ export default function ChapterReaderPage() {
   const [chapterLiked, setChapterLiked] = useState(false);
   const [chapterLikesCount, setChapterLikesCount] = useState(0);
   const [showComments, setShowComments] = useState(false);
+  const [isChaptersOpen, setIsChaptersOpen] = useState(false);
   const [showShareToast, setShowShareToast] = useState(false);
   const [selectedText, setSelectedText] = useState("");
   const [quoteSavedToast, setQuoteSavedToast] = useState(false);
 
   // Comments state
   const [comments, setComments] = useState<CommentItem[]>([]);
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
+  const [commentError, setCommentError] = useState<string | null>(null);
   const [newComment, setNewComment] = useState("");
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
 
-  const chapters: StoryChapter[] = currentStory?.chapters || [];
-  const currentChapter = chapters[currentChapterIndex] || {
-    id: "chap-1",
-    number: 1,
-    title: currentStory?.title ? `Chapter 1` : "Chapter 1",
-    summary: currentStory?.synopsis || "",
-    readTimeMinutes: currentStory?.estimatedReadTime || 5,
-    status: "published" as const,
-    likesCount: currentStory?.likesCount || 0,
-    content: currentStory?.synopsis || "No chapter content has been published yet for this story.",
-    updatedAt: currentStory?.updatedAt || new Date().toISOString(),
-  };
+  const chapters: StoryChapter[] = useMemo(
+    () => currentStory?.chapters || [],
+    [currentStory?.chapters]
+  );
+
+  const currentChapter = useMemo(
+    () =>
+      chapters[currentChapterIndex] || {
+        id: "chap-1",
+        number: 1,
+        title: currentStory?.title ? `Chapter 1` : "Chapter 1",
+        summary: currentStory?.synopsis || "",
+        readTimeMinutes: currentStory?.estimatedReadTime || 5,
+        status: "published" as const,
+        likesCount: currentStory?.likesCount || 0,
+        content:
+          currentStory?.synopsis ||
+          "No chapter content has been published yet for this story.",
+        updatedAt: currentStory?.updatedAt || "",
+      },
+    [
+      chapters,
+      currentChapterIndex,
+      currentStory?.title,
+      currentStory?.synopsis,
+      currentStory?.estimatedReadTime,
+      currentStory?.likesCount,
+      currentStory?.updatedAt,
+    ]
+  );
+
+  // Apply ?chapter= query parameter on initial load when chapters arrive
+  useEffect(() => {
+    if (hasAppliedInitialChapter || chapters.length === 0 || typeof window === "undefined") {
+      return;
+    }
+    const chapterParam = Number(new URLSearchParams(window.location.search).get("chapter") || "0");
+    if (chapterParam > 0) {
+      const idx = chapters.findIndex((c) => c.number === chapterParam);
+      if (idx >= 0) {
+        setCurrentChapterIndex(idx);
+      }
+    }
+    setHasAppliedInitialChapter(true);
+  }, [chapters, hasAppliedInitialChapter]);
 
   // Keyboard shortcut listener (Escape exits Focus Mode)
   useEffect(() => {
@@ -175,6 +229,8 @@ export default function ChapterReaderPage() {
     const targetIdx = chapters.findIndex((c) => c.number === chapterNum);
     if (targetIdx !== -1) {
       setCurrentChapterIndex(targetIdx);
+      setReplyingTo(null);
+      setReplyText("");
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
@@ -195,12 +251,15 @@ export default function ChapterReaderPage() {
   useEffect(() => {
     let isCancelled = false;
     async function loadChapterComments() {
+      setLoadingComments(true);
       try {
         const fetched = await getStoryComments(storyId, { chapterNumber: currentChapter.number });
         if (!isCancelled) {
           setComments(
             fetched.map((c) => ({
               id: c.id,
+              authorId: c.authorId,
+              authorUsername: c.authorUsername,
               author: c.authorName,
               avatar: c.authorAvatar || "",
               text: c.content,
@@ -209,6 +268,8 @@ export default function ChapterReaderPage() {
               createdAt: c.createdAt,
               replies: (c.replies || []).map((r) => ({
                 id: r.id,
+                authorId: r.authorId,
+                authorUsername: r.authorUsername,
                 author: r.authorName,
                 avatar: r.authorAvatar || "",
                 text: r.content,
@@ -221,6 +282,10 @@ export default function ChapterReaderPage() {
         }
       } catch (err) {
         console.warn("Failed to load chapter comments:", err);
+      } finally {
+        if (!isCancelled) {
+          setLoadingComments(false);
+        }
       }
     }
     if (storyId) {
@@ -233,17 +298,23 @@ export default function ChapterReaderPage() {
 
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newComment.trim()) return;
+    const trimmed = newComment.trim();
+    if (!trimmed || isSubmittingComment) return;
+
+    setCommentError(null);
+    setIsSubmittingComment(true);
 
     try {
       const created = await postStoryComment(storyId, {
-        content: newComment.trim(),
+        content: trimmed,
         chapterNumber: currentChapter.number,
       });
       if (created) {
         setComments((prev) => [
           {
             id: created.id,
+            authorId: created.authorId || user?.id || profile?.id || "",
+            authorUsername: created.authorUsername || profile?.username || "",
             author: created.authorName,
             avatar: created.authorAvatar || "",
             text: created.content,
@@ -254,18 +325,28 @@ export default function ChapterReaderPage() {
           ...prev,
         ]);
         setNewComment("");
+        setShowComments(true);
       }
     } catch (err) {
-      console.error("Failed to post chapter comment:", err);
+      const msg =
+        err instanceof Error ? err.message : "Failed to post chapter comment.";
+      setCommentError(msg);
+      setShowComments(true);
+    } finally {
+      setIsSubmittingComment(false);
     }
   };
 
   const handleAddReply = async (commentId: string) => {
-    if (!replyText.trim()) return;
+    const trimmed = replyText.trim();
+    if (!trimmed || isSubmittingReply) return;
+
+    setCommentError(null);
+    setIsSubmittingReply(true);
 
     try {
       const created = await postStoryComment(storyId, {
-        content: replyText.trim(),
+        content: trimmed,
         chapterNumber: currentChapter.number,
         parentCommentId: commentId,
       });
@@ -279,6 +360,8 @@ export default function ChapterReaderPage() {
                   ...(c.replies || []),
                   {
                     id: created.id,
+                    authorId: created.authorId || user?.id || profile?.id || "",
+                    authorUsername: created.authorUsername || profile?.username || "",
                     author: created.authorName,
                     avatar: created.authorAvatar || "",
                     text: created.content,
@@ -295,7 +378,42 @@ export default function ChapterReaderPage() {
         setReplyText("");
       }
     } catch (err) {
-      console.error("Failed to post comment reply:", err);
+      const msg =
+        err instanceof Error ? err.message : "Failed to post comment reply.";
+      setCommentError(msg);
+    } finally {
+      setIsSubmittingReply(false);
+    }
+  };
+
+  const handleDeleteChapterComment = async (commentId: string, parentId?: string) => {
+    if (!commentId || deletingCommentId) return;
+
+    const previousComments = comments;
+    setCommentError(null);
+    setDeletingCommentId(commentId);
+
+    if (parentId) {
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === parentId && c.replies
+            ? { ...c, replies: c.replies.filter((r) => r.id !== commentId) }
+            : c
+        )
+      );
+    } else {
+      setComments((prev) => prev.filter((c) => c.id !== commentId));
+    }
+
+    try {
+      await deleteStoryComment(commentId);
+    } catch (err) {
+      setComments(previousComments);
+      const msg =
+        err instanceof Error ? err.message : "Failed to delete comment. Please try again.";
+      setCommentError(msg);
+    } finally {
+      setDeletingCommentId(null);
     }
   };
 
@@ -415,7 +533,11 @@ export default function ChapterReaderPage() {
 
   return (
     <AuthGuard featureName="Interactive Folklore Reader" redirectTo="/signup">
-      <div className={`min-h-screen ${themePageBg} pb-24 relative transition-colors duration-300 px-3 sm:px-6 lg:px-8`}>
+      <div
+        className={`min-h-screen ${themePageBg} pb-28 relative transition-colors duration-300 ${
+          isFocusReadMode ? "px-1 sm:px-2" : "px-2 sm:px-4"
+        }`}
+      >
       {/* Top Floating Reading Progress Bar */}
       <div className="fixed top-0 left-0 right-0 z-50 h-1 bg-stone-300/30">
         <div
@@ -426,7 +548,7 @@ export default function ChapterReaderPage() {
 
       {/* Reader Top Navigation Bar */}
       <header
-        className={`sticky top-0 z-40 backdrop-blur-md border-b py-3 px-4 sm:px-8 transition-colors duration-300 ${
+        className={`sticky top-0 z-40 backdrop-blur-md border-b py-2.5 px-2 sm:px-4 transition-colors duration-300 ${
           readingTheme === "night"
             ? "bg-[#121110]/90 border-[#2D2A26]"
             : readingTheme === "sandstone"
@@ -434,7 +556,7 @@ export default function ChapterReaderPage() {
             : "bg-[#FAF6EE]/90 border-stone-200/80"
         }`}
       >
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href={`/story/${currentStory.id}`}
@@ -545,26 +667,13 @@ export default function ChapterReaderPage() {
       </header>
 
       {/* Main Prose & Reader Container */}
-      <main className={`mx-auto px-2 sm:px-6 pt-6 sm:pt-10 space-y-8 transition-all duration-300 ${
-        isFocusReadMode ? "max-w-4xl" : "max-w-3xl"
-      }`}>
-        {/* Focus Mode Active Banner */}
-        {isFocusReadMode && (
-          <div className="flex items-center justify-between p-3.5 bg-[#D4AF37] text-stone-950 font-bold rounded-2xl shadow-md text-xs">
-            <div className="flex items-center gap-2">
-              <BookOpenCheck className="w-4 h-4 text-stone-950" />
-              <span className="font-semibold">Distraction-Free Focus Read Mode Active</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsFocusReadMode(false)}
-              className="px-3 py-1 rounded-xl bg-stone-950/20 hover:bg-stone-950/30 text-stone-950 font-bold text-[11px] transition-colors"
-            >
-              Press ESC or Exit Focus
-            </button>
-          </div>
-        )}
-
+      <main
+        className={`mx-auto transition-all duration-300 ${
+          isFocusReadMode
+            ? "w-full max-w-5xl px-0.5 sm:px-2 pt-2 sm:pt-3 space-y-4"
+            : "max-w-3xl px-1.5 sm:px-4 pt-4 sm:pt-6 space-y-6"
+        }`}
+      >
         {/* Oral Audio Player */}
         {currentStory.hasAudioNarration && (
           <AudioPlayer
@@ -593,7 +702,13 @@ export default function ChapterReaderPage() {
         )}
 
         {/* Reader Prose Card */}
-        <article className={`rounded-3xl p-6 sm:p-12 space-y-6 transition-all duration-300 ${themeCardBg}`}>
+        <article
+          className={`transition-all duration-300 ${themeCardBg} ${
+            isFocusReadMode
+              ? "rounded-xl sm:rounded-2xl px-2.5 py-4 sm:px-5 sm:py-6 space-y-4"
+              : "rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-6"
+          }`}
+        >
           <div className="space-y-2 border-b border-stone-200/50 pb-5">
             <div className="flex items-center justify-between text-xs opacity-75">
               <span className="font-semibold uppercase tracking-wider text-[#D4AF37]">
@@ -613,8 +728,7 @@ export default function ChapterReaderPage() {
         </article>
 
         {/* Chapter Bottom Actions & Navigation */}
-        {!isFocusReadMode && (
-          <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-white rounded-2xl border border-stone-200 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4 p-3 sm:p-4 bg-white rounded-2xl border border-stone-200 shadow-xs">
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
@@ -661,146 +775,275 @@ export default function ChapterReaderPage() {
               </Button>
             </div>
           </div>
-        )}
-
-        {/* Chapter Comments Section Drawer */}
-        {showComments && !isFocusReadMode && (
-          <section className="bg-white rounded-3xl border border-stone-200 p-6 sm:p-8 shadow-sm space-y-6 animate-in fade-in slide-in-from-top-3 duration-200">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-              <h3 className="text-lg font-bold text-stone-900 font-serif flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-[#D4AF37]" />
-                Chapter Discussions ({comments.length})
-              </h3>
-              <span className="text-xs text-stone-400">Share your reflections on this tale</span>
-            </div>
-
-            {/* Comment Input Box */}
-            <form onSubmit={handleAddComment} className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Write a reflection or question on this chapter..."
-                value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                className="flex-1 bg-stone-50 border border-stone-300 rounded-2xl px-4 py-3 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
-              />
-              <Button
-                type="submit"
-                disabled={!newComment.trim()}
-                className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-2xl px-4"
-              >
-                <Send className="w-4 h-4" />
-              </Button>
-            </form>
-
-            {/* Comments List with Nested Replies */}
-            <div className="space-y-4 pt-2">
-              {comments.map((comment) => (
-                <div key={comment.id} className="p-4 bg-stone-50 rounded-2xl border border-stone-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-center font-bold text-xs text-[#D4AF37] font-serif">
-                        {comment.author[0]}
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-stone-900 block">{comment.author}</span>
-                        <span className="text-[10px] text-stone-400">{comment.createdAt}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleLikeComment(comment.id)}
-                      className={`flex items-center gap-1 text-xs transition-colors ${
-                        comment.hasLiked ? "text-[#D4AF37]" : "text-stone-500 hover:text-[#D4AF37]"
-                      }`}
-                    >
-                      <ThumbsUp className={`w-3.5 h-3.5 ${comment.hasLiked ? "fill-[#D4AF37]" : ""}`} />
-                      <span>{comment.likes}</span>
-                    </button>
-                  </div>
-
-                  <p className="text-xs text-stone-700 leading-relaxed">{comment.text}</p>
-
-                  {/* Reply Button */}
-                  <div className="flex items-center gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setReplyingTo(replyingTo === comment.id ? null : comment.id)}
-                      className="text-[11px] font-semibold text-[#D4AF37] hover:underline flex items-center gap-1"
-                    >
-                      <CornerDownRight className="w-3 h-3" /> Reply
-                    </button>
-                  </div>
-
-                  {/* Reply Form */}
-                  {replyingTo === comment.id && (
-                    <div className="flex gap-2 pt-2">
-                      <input
-                        type="text"
-                        placeholder={`Reply to ${comment.author}...`}
-                        value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                        className="flex-1 bg-white border border-stone-300 rounded-xl px-3 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
-                      />
-                      <Button
-                        size="sm"
-                        onClick={() => handleAddReply(comment.id)}
-                        className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-xl text-xs"
-                      >
-                        Post
-                      </Button>
-                    </div>
-                  )}
-
-                  {/* Nested Replies */}
-                  {comment.replies && comment.replies.length > 0 && (
-                    <div className="pl-6 pt-2 space-y-2 border-l-2 border-[#D4AF37]/20">
-                      {comment.replies.map((reply) => (
-                        <div key={reply.id} className="p-2.5 bg-white rounded-xl border border-stone-200 space-y-1">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-bold text-stone-900">{reply.author}</span>
-                            <div className="flex items-center gap-2">
-                              <span className="text-stone-400">{reply.createdAt}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleLikeComment(reply.id, true, comment.id)}
-                                className={`flex items-center gap-0.5 text-[11px] transition-colors ${
-                                  reply.hasLiked ? "text-[#D4AF37]" : "text-stone-400 hover:text-[#D4AF37]"
-                                }`}
-                              >
-                                <ThumbsUp className={`w-3 h-3 ${reply.hasLiked ? "fill-[#D4AF37]" : ""}`} />
-                                <span>{reply.likes}</span>
-                              </button>
-                            </div>
-                          </div>
-                          <p className="text-xs text-stone-600">{reply.text}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
       </main>
 
-      {/* Floating Chapter Navigator Drawer */}
+      {/* Fixed Bottom Chapter Comments Dock (always anchored at bottom of screen on each chapter) */}
+      <section
+        aria-label={`Chapter ${currentChapter.number} comments`}
+        className={`fixed bottom-0 left-0 right-0 z-40 border-t backdrop-blur-md shadow-[0_-8px_30px_rgba(0,0,0,0.08)] transition-colors duration-300 ${
+          readingTheme === "night"
+            ? "bg-[#161513]/95 border-[#2D2A26] text-[#E6E1D5]"
+            : readingTheme === "sandstone"
+              ? "bg-[#F4ECD8]/95 border-[#E2D2B8] text-[#3D2612]"
+              : "bg-white/95 border-stone-200 text-stone-900"
+        }`}
+      >
+        {/* Expandable Comments Sheet */}
+        {showComments && (
+          <div className="max-w-5xl mx-auto px-2 sm:px-4 pt-3 pb-2 border-b border-stone-200/60">
+            <div className="flex items-center justify-between pb-2.5">
+              <h3 className="text-sm sm:text-base font-bold font-serif flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-[#D4AF37]" />
+                Chapter {currentChapter.number} Discussions ({comments.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowComments(false)}
+                className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-semibold text-stone-500 hover:text-stone-900 hover:bg-stone-200/50 transition-colors"
+                aria-label="Collapse chapter comments"
+              >
+                <ChevronDown className="w-4 h-4" />
+                <span className="hidden sm:inline">Collapse</span>
+                <X className="w-3.5 h-3.5 sm:hidden" />
+              </button>
+            </div>
+
+            {commentError && (
+              <div className="mb-2.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center justify-between gap-2">
+                <span>{commentError}</span>
+                <button
+                  type="button"
+                  onClick={() => setCommentError(null)}
+                  className="text-amber-700 hover:text-amber-950 font-bold"
+                  aria-label="Dismiss comment notice"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <div className="max-h-[48vh] overflow-y-auto space-y-3 pr-1 pb-2">
+              {loadingComments ? (
+                <p className="py-6 text-center text-xs text-stone-500">
+                  Loading Chapter {currentChapter.number} comments...
+                </p>
+              ) : comments.length === 0 ? (
+                <p className="py-6 text-center text-xs text-stone-500">
+                  No comments on Chapter {currentChapter.number} yet. Share the first reflection below!
+                </p>
+              ) : (
+                comments.map((comment) => (
+                  <div
+                    key={comment.id}
+                    className={`p-3.5 rounded-2xl border space-y-2.5 ${
+                      readingTheme === "night"
+                        ? "bg-[#1F1D1B] border-[#2D2A26]"
+                        : "bg-stone-50/90 border-stone-200"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-center font-bold text-xs text-[#D4AF37] font-serif">
+                          {comment.author[0]}
+                        </div>
+                        <div>
+                          <span className="text-xs font-bold block">{comment.author}</span>
+                          <span className="text-[10px] text-stone-400">{comment.createdAt}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleLikeComment(comment.id)}
+                          className={`flex items-center gap-1 text-xs transition-colors ${
+                            comment.hasLiked ? "text-[#D4AF37]" : "text-stone-500 hover:text-[#D4AF37]"
+                          }`}
+                        >
+                          <ThumbsUp className={`w-3.5 h-3.5 ${comment.hasLiked ? "fill-[#D4AF37]" : ""}`} />
+                          <span>{comment.likes}</span>
+                        </button>
+                        {isCommentAuthor(comment, user, profile) && (
+                          <button
+                            type="button"
+                            disabled={deletingCommentId === comment.id}
+                            onClick={() => handleDeleteChapterComment(comment.id)}
+                            className="p-1 text-stone-400 hover:text-rose-600 disabled:opacity-50 transition-colors"
+                            title="Delete your comment"
+                            aria-label="Delete comment"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="text-xs leading-relaxed opacity-90">{comment.text}</p>
+
+                    <div className="flex items-center gap-3 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setReplyingTo(replyingTo === comment.id ? null : comment.id)}
+                        className="text-[11px] font-semibold text-[#D4AF37] hover:underline flex items-center gap-1"
+                      >
+                        <CornerDownRight className="w-3 h-3" /> Reply
+                      </button>
+                    </div>
+
+                    {replyingTo === comment.id && (
+                      <div className="flex gap-2 pt-1">
+                        <input
+                          type="text"
+                          placeholder={`Reply to ${comment.author}...`}
+                          value={replyText}
+                          onChange={(e) => {
+                            setReplyText(e.target.value);
+                            if (commentError) setCommentError(null);
+                          }}
+                          className="flex-1 bg-white border border-stone-300 rounded-xl px-3 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
+                        />
+                        <Button
+                          size="sm"
+                          disabled={isSubmittingReply || !replyText.trim()}
+                          onClick={() => handleAddReply(comment.id)}
+                          className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-xl text-xs"
+                        >
+                          {isSubmittingReply ? "Posting..." : "Post"}
+                        </Button>
+                      </div>
+                    )}
+
+                    {comment.replies && comment.replies.length > 0 && (
+                      <div className="pl-4 sm:pl-6 pt-1.5 space-y-2 border-l-2 border-[#D4AF37]/25">
+                        {comment.replies.map((reply) => (
+                          <div
+                            key={reply.id}
+                            className={`p-2.5 rounded-xl border space-y-1 ${
+                              readingTheme === "night"
+                                ? "bg-[#181615] border-[#2D2A26]"
+                                : "bg-white border-stone-200"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-bold">{reply.author}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-stone-400">{reply.createdAt}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleLikeComment(reply.id, true, comment.id)}
+                                  className={`flex items-center gap-0.5 text-[11px] transition-colors ${
+                                    reply.hasLiked ? "text-[#D4AF37]" : "text-stone-400 hover:text-[#D4AF37]"
+                                  }`}
+                                >
+                                  <ThumbsUp className={`w-3 h-3 ${reply.hasLiked ? "fill-[#D4AF37]" : ""}`} />
+                                  <span>{reply.likes}</span>
+                                </button>
+                                {isCommentAuthor(reply, user, profile) && (
+                                  <button
+                                    type="button"
+                                    disabled={deletingCommentId === reply.id}
+                                    onClick={() => handleDeleteChapterComment(reply.id, comment.id)}
+                                    className="p-0.5 text-stone-400 hover:text-rose-600 disabled:opacity-50 transition-colors"
+                                    title="Delete your reply"
+                                    aria-label="Delete reply"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            <p className="text-xs opacity-85">{reply.text}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Persistent Bottom Bar */}
+        <div className="max-w-5xl mx-auto px-2 sm:px-4 py-2.5 flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setIsChaptersOpen(true)}
+            className="bg-stone-900 hover:bg-black text-white rounded-xl px-3 h-9 flex items-center gap-1.5 text-xs border border-stone-700 shrink-0"
+          >
+            <Layers className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <span className="hidden sm:inline">Chapters</span>
+            <span>({chapters.length})</span>
+          </Button>
+
+          <button
+            type="button"
+            onClick={() => setShowComments((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
+              showComments
+                ? "bg-[#D4AF37]/15 border-[#D4AF37]/40 text-[#B8860B]"
+                : "bg-stone-100/80 border-stone-300 text-stone-800 hover:bg-stone-200/70"
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <span>
+              Ch. {currentChapter.number} Comments ({comments.length})
+            </span>
+            {showComments ? (
+              <ChevronDown className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          <form onSubmit={handleAddComment} className="flex-1 min-w-[180px] flex items-center gap-1.5">
+            <input
+              type="text"
+              placeholder={`Comment on Chapter ${currentChapter.number}...`}
+              value={newComment}
+              onChange={(e) => {
+                setNewComment(e.target.value);
+                if (commentError) setCommentError(null);
+              }}
+              onFocus={() => setShowComments(true)}
+              className="flex-1 h-9 bg-stone-50 border border-stone-300 rounded-xl px-3 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              disabled={isSubmittingComment || !newComment.trim()}
+              className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-xl h-9 px-3 shrink-0"
+              aria-label="Post chapter comment"
+            >
+              {isSubmittingComment ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+            </Button>
+          </form>
+        </div>
+      </section>
+
+      {/* Controlled Chapter Navigator Drawer */}
       <ChapterNavigator
         chapters={chapters}
+        isOpen={isChaptersOpen}
+        onClose={() => setIsChaptersOpen(false)}
         currentChapterNumber={currentChapter.number}
         onSelectChapter={handleChapterSelect}
       />
 
       {/* Toast Notifications */}
       {quoteSavedToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 text-xs animate-in slide-in-from-bottom-2">
+        <div className="fixed bottom-24 right-4 sm:right-6 z-50 bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 text-xs animate-in slide-in-from-bottom-2">
           <Check className="w-4 h-4 text-emerald-400 stroke-[3]" />
           <span>Quote saved to your Personal Library!</span>
         </div>
       )}
 
         {showShareToast && (
-          <div className="fixed bottom-6 right-6 z-50 bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 text-xs animate-in slide-in-from-bottom-2">
+          <div className="fixed bottom-24 right-4 sm:right-6 z-50 bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 text-xs animate-in slide-in-from-bottom-2">
             <Check className="w-4 h-4 text-emerald-400 stroke-[3]" />
             <span>Chapter link copied to clipboard!</span>
           </div>

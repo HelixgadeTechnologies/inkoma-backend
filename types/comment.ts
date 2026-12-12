@@ -3,6 +3,7 @@ export interface StoryComment {
   storyId: string;
   nodeId?: string;
   authorId: string;
+  authorUsername?: string;
   authorName: string;
   authorAvatar?: string;
   content: string;
@@ -17,6 +18,7 @@ export interface CommunityDiscussion {
   title: string;
   content: string;
   authorId: string;
+  authorUsername?: string;
   authorName: string;
   authorAvatar?: string;
   traditionCategory: string;

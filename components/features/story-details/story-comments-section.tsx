@@ -10,6 +10,7 @@ import {
   postStoryComment,
   toggleCommentLike,
   deleteStoryComment,
+  isCommentAuthor,
 } from "@/src/services/commentService";
 import {
   MessageSquare,
@@ -39,7 +40,6 @@ export function StoryCommentsSection({
   initialCommentsCount = 0,
 }: StoryCommentsSectionProps) {
   const { user, profile } = useAuth();
-  const currentUserId = user?.id || "";
   const currentUserName = profile?.displayName || "Reader";
   const currentUserAvatar = profile?.avatarUrl || "";
 
@@ -49,6 +49,9 @@ export function StoryCommentsSection({
   const [replyText, setReplyText] = useState("");
   const [sortBy, setSortBy] = useState<"top" | "newest">("top");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isReplying, setIsReplying] = useState(false);
+  const [deletingCommentId, setDeletingCommentId] = useState<string | null>(null);
+  const [commentError, setCommentError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -129,28 +132,34 @@ export function StoryCommentsSection({
 
   const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCommentText.trim()) return;
+    const trimmed = newCommentText.trim();
+    if (!trimmed || isSubmitting) return;
 
+    setCommentError(null);
     setIsSubmitting(true);
     try {
-      const created = await postStoryComment(storyId, { content: newCommentText.trim() });
+      const created = await postStoryComment(storyId, { content: trimmed });
       if (created) {
         setComments((prev) => [created, ...prev]);
         setNewCommentText("");
       }
     } catch (err) {
-      console.error("Failed to post comment:", err);
+      const msg = err instanceof Error ? err.message : "Failed to post comment.";
+      setCommentError(msg);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handlePostReply = async (parentId: string) => {
-    if (!replyText.trim()) return;
+    const trimmed = replyText.trim();
+    if (!trimmed || isReplying) return;
 
+    setCommentError(null);
+    setIsReplying(true);
     try {
       const created = await postStoryComment(storyId, {
-        content: replyText.trim(),
+        content: trimmed,
         parentCommentId: parentId,
       });
       if (created) {
@@ -169,30 +178,45 @@ export function StoryCommentsSection({
         setReplyingToId(null);
       }
     } catch (err) {
-      console.error("Failed to post reply:", err);
+      const msg = err instanceof Error ? err.message : "Failed to post reply.";
+      setCommentError(msg);
+    } finally {
+      setIsReplying(false);
     }
   };
 
   const handleDeleteComment = async (commentId: string, parentId?: string) => {
+    if (!commentId || deletingCommentId) return;
+
+    const previousComments = comments;
+    setCommentError(null);
+    setDeletingCommentId(commentId);
+
+    if (parentId) {
+      setComments((prev) =>
+        prev.map((p) => {
+          if (p.id === parentId && p.replies) {
+            return {
+              ...p,
+              replies: p.replies.filter((r) => r.id !== commentId),
+            };
+          }
+          return p;
+        })
+      );
+    } else {
+      setComments((prev) => prev.filter((c) => c.id !== commentId));
+    }
+
     try {
-      if (parentId) {
-        setComments((prev) =>
-          prev.map((p) => {
-            if (p.id === parentId && p.replies) {
-              return {
-                ...p,
-                replies: p.replies.filter((r) => r.id !== commentId),
-              };
-            }
-            return p;
-          })
-        );
-      } else {
-        setComments((prev) => prev.filter((c) => c.id !== commentId));
-      }
       await deleteStoryComment(commentId);
     } catch (err) {
-      console.error("Failed to delete comment:", err);
+      setComments(previousComments);
+      const msg =
+        err instanceof Error ? err.message : "Failed to delete comment. Please try again.";
+      setCommentError(msg);
+    } finally {
+      setDeletingCommentId(null);
     }
   };
 
@@ -259,10 +283,18 @@ export function StoryCommentsSection({
             <textarea
               rows={3}
               value={newCommentText}
-              onChange={(e) => setNewCommentText(e.target.value)}
+              onChange={(e) => {
+                setNewCommentText(e.target.value);
+                if (commentError) setCommentError(null);
+              }}
               placeholder={`Share your thoughts on ${storyTitle}, moral choices, or cultural connections...`}
               className="w-full p-3 text-xs sm:text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/20 focus:border-[#D4AF37] text-stone-900 placeholder:text-stone-400 resize-none"
             />
+            {commentError && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-medium">
+                {commentError}
+              </p>
+            )}
 
             {/* Quick Emoji Reaction Shortcuts */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -359,11 +391,14 @@ export function StoryCommentsSection({
                   </div>
                 </div>
 
-                {currentUserId && comment.authorId === currentUserId && (
+                {isCommentAuthor(comment, user, profile) && (
                   <button
+                    type="button"
+                    disabled={deletingCommentId === comment.id}
                     onClick={() => handleDeleteComment(comment.id)}
-                    className="text-stone-400 hover:text-rose-600 p-1 transition-colors"
+                    className="text-stone-400 hover:text-rose-600 disabled:opacity-50 p-1 transition-colors"
                     title="Delete comment"
+                    aria-label="Delete comment"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -411,16 +446,20 @@ export function StoryCommentsSection({
                     <input
                       type="text"
                       value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
+                      onChange={(e) => {
+                        setReplyText(e.target.value);
+                        if (commentError) setCommentError(null);
+                      }}
                       placeholder={`Replying to ${comment.authorName}...`}
                       className="flex-1 px-3 py-2 text-xs bg-stone-50 border border-stone-300 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#D4AF37]"
                     />
                     <Button
                       size="sm"
+                      disabled={isReplying || !replyText.trim()}
                       onClick={() => handlePostReply(comment.id)}
                       className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold text-xs h-8 px-3 rounded-lg"
                     >
-                      Reply
+                      {isReplying ? "Posting..." : "Reply"}
                     </Button>
                     <Button
                       size="sm"
@@ -461,10 +500,14 @@ export function StoryCommentsSection({
                           </span>
                         </div>
 
-                        {currentUserId && reply.authorId === currentUserId && (
+                        {isCommentAuthor(reply, user, profile) && (
                           <button
+                            type="button"
+                            disabled={deletingCommentId === reply.id}
                             onClick={() => handleDeleteComment(reply.id, comment.id)}
-                            className="text-stone-400 hover:text-rose-600 p-0.5"
+                            className="text-stone-400 hover:text-rose-600 disabled:opacity-50 p-0.5"
+                            title="Delete reply"
+                            aria-label="Delete reply"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>

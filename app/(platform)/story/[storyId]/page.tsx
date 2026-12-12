@@ -563,7 +563,7 @@ export default function StoryDetailsPage() {
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <Link
-                          href={`/story/${currentStory.id}/read`}
+                          href={`/story/${currentStory.id}/read?chapter=${chapter.number}`}
                           className="text-sm font-bold text-stone-900 hover:text-[#D4AF37] transition-colors truncate"
                         >
                           {chapter.title}
@@ -602,7 +602,7 @@ export default function StoryDetailsPage() {
                         Edit
                       </Button>
                     </Link>
-                    <Link href={`/story/${currentStory.id}/read`}>
+                    <Link href={`/story/${currentStory.id}/read?chapter=${chapter.number}`}>
                       <Button
                         size="sm"
                         className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 text-xs font-bold rounded-xl h-8"
@@ -618,7 +618,7 @@ export default function StoryDetailsPage() {
             return (
               <Link
                 key={chapter.id}
-                href={`/story/${currentStory.id}/read`}
+                href={`/story/${currentStory.id}/read?chapter=${chapter.number}`}
                 onClick={(e) => handleReadClick(e, chapter.number)}
                 className="flex items-center justify-between p-4 hover:bg-stone-50 rounded-2xl transition-all group"
               >
