@@ -12,10 +12,6 @@ import {
   ChevronRight,
   ChevronDown,
   MoreHorizontal,
-  List,
-  StickyNote,
-  Users,
-  Globe,
   FileText,
   HelpCircle,
   GraduationCap,
@@ -74,16 +70,6 @@ const STATUS_CONFIG: Record<
       "bg-stone-100 text-stone-600 border border-stone-300 font-bold",
   },
 };
-
-// ─── Writer Tools ──────────────────────────────────────────────────────────────
-
-const WRITER_TOOLS = [
-  { icon: List, label: "Outline" },
-  { icon: StickyNote, label: "Notes" },
-  { icon: Users, label: "Characters" },
-  { icon: Globe, label: "Worldbuilding" },
-  { icon: FileText, label: "Templates" },
-];
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -518,29 +504,7 @@ return (
         )}
       </div>
 
-      {/* ── 5. Writer Tools ── */}
-      <div className="space-y-3">
-        <h2 className="text-lg font-bold text-stone-900 font-serif">
-          Writer Tools
-        </h2>
-        <div className="grid grid-cols-5 gap-2">
-          {WRITER_TOOLS.map(({ icon: Icon, label }) => (
-            <button
-              key={label}
-              className="group flex flex-col items-center gap-2 p-3 rounded-2xl border border-stone-200 bg-white hover:border-[#D4AF37]/50 hover:bg-[#D4AF37]/5 transition-all"
-            >
-              <div className="w-10 h-10 rounded-xl bg-stone-50 group-hover:bg-[#D4AF37]/10 flex items-center justify-center transition-colors border border-stone-200 group-hover:border-[#D4AF37]/30">
-                <Icon className="w-5 h-5 text-[#D4AF37]" />
-              </div>
-              <span className="text-[10px] font-semibold text-stone-600 text-center leading-tight">
-                {label}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ── 6. Resources & Help ── */}
+      {/* ── 5. Resources & Help ── */}
       <div className="space-y-3">
         <h2 className="text-lg font-bold text-stone-900 font-serif">
           Resources &amp; Help
