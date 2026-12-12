@@ -79,6 +79,7 @@ export interface Story {
   
   // Author
   authorId: string;
+  authorUsername?: string;
   authorName: string;
   authorPenName?: string;
   authorAvatar?: string;

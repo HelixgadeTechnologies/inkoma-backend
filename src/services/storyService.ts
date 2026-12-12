@@ -109,10 +109,15 @@ export function normalizeStory(data: any): Story {
     tags: Array.isArray(data.tags) ? data.tags : [],
     difficulty: data.difficulty || "Intermediate",
     status: data.status || "ongoing",
-    authorId:
+    authorId: String(
       data.author?._id ||
       data.author?.id ||
-      (typeof data.author === "string" ? data.author : data.authorId || ""),
+      (typeof data.author === "string" ? data.author : data.authorId || "")
+    ),
+    authorUsername:
+      data.authorUsername ||
+      (typeof data.author === "object" && data.author ? data.author.username : "") ||
+      "",
     authorName: data.authorName || data.author?.name || data.author?.displayName || "Storyteller",
     authorPenName:
       data.authorPenName || data.author?.penName || data.authorName || "Storyteller",
@@ -140,6 +145,34 @@ export function normalizeStory(data: any): Story {
     publishedAt: data.publishedAt || data.createdAt || new Date().toISOString(),
     updatedAt: data.updatedAt || new Date().toISOString(),
   };
+}
+
+/**
+ * Determines whether the currently signed-in user/profile is the creator of a story.
+ */
+export function isStoryAuthor(
+  story: Story | null | undefined,
+  user: { id?: string; uid?: string } | null | undefined,
+  profile: { id?: string; uid?: string; username?: string } | null | undefined
+): boolean {
+  if (!story || (!user && !profile)) return false;
+
+  const viewerIds = [user?.id, user?.uid, profile?.id, profile?.uid]
+    .filter((val): val is string => Boolean(val && val.trim()))
+    .map((val) => val.trim());
+
+  const storyAuthorId = story.authorId?.trim();
+  if (storyAuthorId && viewerIds.includes(storyAuthorId)) {
+    return true;
+  }
+
+  const viewerUsername = profile?.username?.trim().toLowerCase();
+  const storyAuthorUsername = story.authorUsername?.trim().toLowerCase();
+  if (viewerUsername && storyAuthorUsername && viewerUsername === storyAuthorUsername) {
+    return true;
+  }
+
+  return false;
 }
 
 /**

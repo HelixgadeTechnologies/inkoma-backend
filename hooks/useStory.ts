@@ -39,25 +39,27 @@ export function useStory(storyId?: string) {
     let isMounted = true;
     async function loadData() {
       try {
-        const result = await getPublishedStories({ limitCount: 50 });
-        if (isMounted) {
-          setStories(result.stories);
-        }
-      } catch (err) {
-        console.warn("[useStory] Error loading published stories:", err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-
-      if (storyId) {
         try {
-          const single = await getStoryById(storyId);
-          if (isMounted && single) {
-            setFetchedSingleStory(single);
+          const result = await getPublishedStories({ limitCount: 50 });
+          if (isMounted) {
+            setStories(result.stories);
           }
         } catch (err) {
-          console.warn("[useStory] Error loading single story:", err);
+          console.warn("[useStory] Error loading published stories:", err);
         }
+
+        if (storyId) {
+          try {
+            const single = await getStoryById(storyId);
+            if (isMounted && single) {
+              setFetchedSingleStory(single);
+            }
+          } catch (err) {
+            console.warn("[useStory] Error loading single story:", err);
+          }
+        }
+      } finally {
+        if (isMounted) setLoading(false);
       }
     }
 
@@ -179,6 +181,7 @@ export function useStory(storyId?: string) {
 
   return {
     stories,
+    loading,
     currentStory,
     filteredStories,
     featuredStories,

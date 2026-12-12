@@ -6,26 +6,27 @@ import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useStory } from "@/hooks/useStory";
 import { useLibrary } from "@/hooks/useLibrary";
+import { isStoryAuthor } from "@/src/services/storyService";
 import { SupportAuthorDialog } from "@/components/features/story-details/support-author-dialog";
 import { StoryCommentsSection } from "@/components/features/story-details/story-comments-section";
 import {
-  BookOpen,
   Heart,
   Bookmark,
   Share2,
-  Volume2,
   Clock,
   Eye,
   MessageSquare,
   Sparkles,
-  GitFork,
   ArrowRight,
   Play,
   UserCheck,
   UserPlus,
-  ShieldCheck,
   Check,
   Lock,
+  Pencil,
+  PenLine,
+  LayoutDashboard,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -35,17 +36,17 @@ import { StoryReadingAuthDialog } from "@/components/features/story-details/stor
 export default function StoryDetailsPage() {
   const params = useParams();
   const storyId = params?.storyId as string;
-  const { currentStory } = useStory(storyId);
+  const { currentStory, loading } = useStory(storyId);
   const { isBookmarked, toggleBookmark, isFavorited, toggleFavorite } = useLibrary();
 
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user, profile } = useAuth();
   const [isLiked, setIsLiked] = useState(false);
-  const [likesCount, setLikesCount] = useState(currentStory?.likesCount || 0);
   const [isFollowing, setIsFollowing] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [selectedChapterNumber, setSelectedChapterNumber] = useState(1);
   const [isCopied, setIsCopied] = useState(false);
+  const [viewAsReader, setViewAsReader] = useState(false);
 
   const handleReadClick = (e: React.MouseEvent, chapterNum: number = 1) => {
     if (!isAuthenticated) {
@@ -54,6 +55,15 @@ export default function StoryDetailsPage() {
       setShowAuthModal(true);
     }
   };
+
+  if (loading && !currentStory) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 bg-white rounded-3xl border border-stone-200 p-8 space-y-3">
+        <Loader2 className="w-7 h-7 animate-spin text-[#D4AF37]" />
+        <p className="text-sm text-stone-500 font-medium">Loading story manuscript...</p>
+      </div>
+    );
+  }
 
   if (!currentStory) {
     return (
@@ -71,17 +81,20 @@ export default function StoryDetailsPage() {
     );
   }
 
+  const isAuthorViewing = isStoryAuthor(currentStory, user, profile);
+  const showCreatorView = isAuthorViewing && !viewAsReader;
+  const authorProfileSlug =
+    currentStory.authorUsername ||
+    currentStory.authorId ||
+    currentStory.authorName?.toLowerCase().replace(/\s+/g, "_") ||
+    "storyteller";
+  const displayedLikesCount = (currentStory.likesCount || 0) + (isLiked ? 1 : 0);
+
   const bookmarked = isBookmarked(currentStory.id);
   const favorited = isFavorited(currentStory.id);
 
   const handleLikeToggle = () => {
-    if (isLiked) {
-      setIsLiked(false);
-      setLikesCount((prev) => prev - 1);
-    } else {
-      setIsLiked(true);
-      setLikesCount((prev) => prev + 1);
-    }
+    setIsLiked((prev) => !prev);
   };
 
   const handleShare = () => {
@@ -114,8 +127,84 @@ export default function StoryDetailsPage() {
     },
   ];
 
+  const firstChapterId = chapters[0]?.id;
+  const manageChaptersHref = firstChapterId
+    ? `/studio/new/write?storyId=${encodeURIComponent(currentStory.id)}&chapterId=${encodeURIComponent(firstChapterId)}`
+    : `/studio/new/write?storyId=${encodeURIComponent(currentStory.id)}`;
+  const editStoryHref = `/studio/new?storyId=${encodeURIComponent(currentStory.id)}`;
+
   return (
-    <div className="space-y-10 pb-16">
+    <div className="space-y-8 pb-16">
+      {/* Creator View Control Bar */}
+      {isAuthorViewing && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#D4AF37]/40 bg-[#FAF6EA] px-5 py-3.5 shadow-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Badge className="bg-[#D4AF37] text-stone-950 font-bold text-[11px] uppercase tracking-wider px-2.5 py-0.5">
+              Creator View
+            </Badge>
+            <Badge
+              variant="outline"
+              className={`text-[11px] font-bold uppercase ${
+                currentStory.status === "completed"
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : currentStory.status === "draft"
+                    ? "bg-stone-100 text-stone-700 border-stone-300"
+                    : "bg-amber-50 text-amber-800 border-amber-200"
+              }`}
+            >
+              {currentStory.status}
+            </Badge>
+            <span className="text-xs text-stone-600 font-medium">
+              {showCreatorView
+                ? "You are managing your manuscript. Follow and Support buttons are hidden."
+                : "Previewing public reader layout (Follow & Support remain hidden for your own work)."}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={editStoryHref}>
+              <Button
+                size="sm"
+                className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold text-xs rounded-xl gap-1.5"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Edit Story
+              </Button>
+            </Link>
+            <Link href={manageChaptersHref}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="border-stone-300 bg-white text-stone-800 hover:bg-stone-50 font-semibold text-xs rounded-xl gap-1.5"
+              >
+                <PenLine className="w-3.5 h-3.5 text-[#B8860B]" />
+                Edit Chapters
+              </Button>
+            </Link>
+            <Link href="/studio">
+              <Button
+                size="sm"
+                variant="outline"
+                className="border-stone-300 bg-white text-stone-700 hover:bg-stone-50 font-medium text-xs rounded-xl gap-1.5"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                Studio
+              </Button>
+            </Link>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setViewAsReader((prev) => !prev)}
+              className="text-xs font-semibold text-stone-700 hover:text-stone-950 hover:bg-stone-200/60 rounded-xl gap-1.5"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {viewAsReader ? "Back to Creator View" : "Preview as Reader"}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Story Header Hero */}
       <div className="relative overflow-hidden bg-white rounded-3xl border border-stone-200 p-6 sm:p-10 shadow-sm space-y-8">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
@@ -137,7 +226,25 @@ export default function StoryDetailsPage() {
             </div>
 
             {/* Read CTA button under cover */}
-            {isAuthenticated ? (
+            {showCreatorView ? (
+              <div className="space-y-2">
+                <Link href={`/story/${currentStory.id}/read`} className="block">
+                  <Button className="w-full bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold py-6 text-sm rounded-xl shadow-md cursor-pointer">
+                    <Play className="w-4 h-4 fill-stone-950 mr-2" />
+                    Preview Chapter 1
+                  </Button>
+                </Link>
+                <Link href={editStoryHref} className="block">
+                  <Button
+                    variant="outline"
+                    className="w-full border-stone-300 bg-white hover:bg-stone-50 text-stone-800 font-bold py-5 text-xs rounded-xl gap-1.5 cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5 text-[#B8860B]" />
+                    Edit Story Details
+                  </Button>
+                </Link>
+              </div>
+            ) : isAuthenticated ? (
               <Link href={`/story/${currentStory.id}/read`} className="block">
                 <Button className="w-full bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold py-6 text-sm rounded-xl shadow-md cursor-pointer">
                   <Play className="w-4 h-4 fill-stone-950 mr-2" />
@@ -191,7 +298,7 @@ export default function StoryDetailsPage() {
             <div className="flex flex-wrap items-center justify-between gap-4 p-4 bg-stone-50 rounded-2xl border border-stone-200">
               <div className="flex items-center gap-3">
                 <Link
-                  href={`/profile/${currentStory.authorId || currentStory.authorName?.toLowerCase().replace(/\s+/g, "_") || "storyteller"}`}
+                  href={`/profile/${authorProfileSlug}`}
                   className="relative w-12 h-12 rounded-full overflow-hidden border border-[#D4AF37]/30"
                 >
                   <Image
@@ -207,13 +314,13 @@ export default function StoryDetailsPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <Link
-                      href={`/profile/${currentStory.authorId || currentStory.authorName?.toLowerCase().replace(/\s+/g, "_") || "storyteller"}`}
+                      href={`/profile/${authorProfileSlug}`}
                       className="text-sm font-bold text-stone-900 hover:text-[#D4AF37] font-serif"
                     >
                       {currentStory.authorPenName || currentStory.authorName}
                     </Link>
                     <Badge className="bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/20 text-[10px]">
-                      Storyteller
+                      {isAuthorViewing ? "You (Creator)" : "Storyteller"}
                     </Badge>
                   </div>
                   <p className="text-xs text-stone-500 line-clamp-1 max-w-sm">
@@ -222,37 +329,51 @@ export default function StoryDetailsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setIsFollowing(!isFollowing)}
-                  className={`border-stone-300 text-xs rounded-xl ${
-                    isFollowing
-                      ? "bg-[#D4AF37]/10 border-[#D4AF37]/20 text-[#D4AF37] font-semibold"
-                      : "bg-white text-stone-700"
-                  }`}
-                >
-                  {isFollowing ? (
-                    <>
-                      <UserCheck className="w-3.5 h-3.5 mr-1 text-[#D4AF37]" /> Following
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="w-3.5 h-3.5 mr-1" /> Follow Author
-                    </>
-                  )}
-                </Button>
+              {!isAuthorViewing ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsFollowing(!isFollowing)}
+                    className={`border-stone-300 text-xs rounded-xl ${
+                      isFollowing
+                        ? "bg-[#D4AF37]/10 border-[#D4AF37]/20 text-[#D4AF37] font-semibold"
+                        : "bg-white text-stone-700"
+                    }`}
+                  >
+                    {isFollowing ? (
+                      <>
+                        <UserCheck className="w-3.5 h-3.5 mr-1 text-[#D4AF37]" /> Following
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="w-3.5 h-3.5 mr-1" /> Follow Author
+                      </>
+                    )}
+                  </Button>
 
-                <Button
-                  size="sm"
-                  onClick={() => setShowSupportModal(true)}
-                  className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 text-xs font-bold rounded-xl shadow-xs"
-                >
-                  <Heart className="w-3.5 h-3.5 mr-1 fill-stone-950" />
-                  Support Author
-                </Button>
-              </div>
+                  <Button
+                    size="sm"
+                    onClick={() => setShowSupportModal(true)}
+                    className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 text-xs font-bold rounded-xl shadow-xs"
+                  >
+                    <Heart className="w-3.5 h-3.5 mr-1 fill-stone-950" />
+                    Support Author
+                  </Button>
+                </div>
+              ) : showCreatorView ? (
+                <div className="flex items-center gap-2">
+                  <Link href={manageChaptersHref}>
+                    <Button
+                      size="sm"
+                      className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 text-xs font-bold rounded-xl shadow-xs gap-1.5"
+                    >
+                      <PenLine className="w-3.5 h-3.5" />
+                      Manage Chapters
+                    </Button>
+                  </Link>
+                </div>
+              ) : null}
             </div>
 
             {/* Synopsis */}
@@ -299,50 +420,60 @@ export default function StoryDetailsPage() {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Heart className="w-4 h-4 text-[#D4AF37]" />
-                  <strong className="text-stone-900">{likesCount}</strong> Likes
+                  <strong className="text-stone-900">{displayedLikesCount}</strong> Likes
                 </span>
                 <span className="flex items-center gap-1.5">
                   <MessageSquare className="w-4 h-4 text-stone-400" />
                   <strong className="text-stone-900">{currentStory.commentsCount}</strong> Comments
                 </span>
+                {showCreatorView && (
+                  <span className="flex items-center gap-1.5">
+                    <Bookmark className="w-4 h-4 text-stone-400" />
+                    <strong className="text-stone-900">{currentStory.bookmarksCount.toLocaleString()}</strong> Bookmarks
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleLikeToggle}
-                  className={`border-stone-300 rounded-xl ${
-                    isLiked ? "bg-[#D4AF37]/10 border-[#D4AF37]/30 text-[#D4AF37] font-semibold" : "bg-white text-stone-700"
-                  }`}
-                >
-                  <Heart className={`w-3.5 h-3.5 mr-1.5 ${isLiked ? "fill-[#D4AF37] text-[#D4AF37]" : ""}`} />
-                  {isLiked ? "Liked" : "Like"}
-                </Button>
+                {!showCreatorView && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleLikeToggle}
+                      className={`border-stone-300 rounded-xl ${
+                        isLiked ? "bg-[#D4AF37]/10 border-[#D4AF37]/30 text-[#D4AF37] font-semibold" : "bg-white text-stone-700"
+                      }`}
+                    >
+                      <Heart className={`w-3.5 h-3.5 mr-1.5 ${isLiked ? "fill-[#D4AF37] text-[#D4AF37]" : ""}`} />
+                      {isLiked ? "Liked" : "Like"}
+                    </Button>
 
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => toggleBookmark(currentStory.id)}
-                  className={`border-stone-300 rounded-xl ${
-                    bookmarked ? "bg-[#D4AF37]/10 border-[#D4AF37]/20 text-[#D4AF37] font-semibold" : "bg-white text-stone-700"
-                  }`}
-                >
-                  <Bookmark className={`w-3.5 h-3.5 mr-1.5 ${bookmarked ? "fill-[#D4AF37] text-[#D4AF37]" : ""}`} />
-                  {bookmarked ? "Bookmarked" : "Bookmark"}
-                </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => toggleBookmark(currentStory.id)}
+                      className={`border-stone-300 rounded-xl ${
+                        bookmarked ? "bg-[#D4AF37]/10 border-[#D4AF37]/20 text-[#D4AF37] font-semibold" : "bg-white text-stone-700"
+                      }`}
+                    >
+                      <Bookmark className={`w-3.5 h-3.5 mr-1.5 ${bookmarked ? "fill-[#D4AF37] text-[#D4AF37]" : ""}`} />
+                      {bookmarked ? "Bookmarked" : "Bookmark"}
+                    </Button>
 
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => toggleFavorite(currentStory.id)}
-                  className={`border-stone-300 rounded-xl ${
-                    favorited ? "bg-[#D4AF37]/10 border-[#D4AF37]/20 text-[#D4AF37] font-semibold" : "bg-white text-stone-700"
-                  }`}
-                >
-                  <Sparkles className={`w-3.5 h-3.5 mr-1.5 ${favorited ? "fill-[#D4AF37] text-[#D4AF37]" : ""}`} />
-                  {favorited ? "Favorited" : "Favorite"}
-                </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => toggleFavorite(currentStory.id)}
+                      className={`border-stone-300 rounded-xl ${
+                        favorited ? "bg-[#D4AF37]/10 border-[#D4AF37]/20 text-[#D4AF37] font-semibold" : "bg-white text-stone-700"
+                      }`}
+                    >
+                      <Sparkles className={`w-3.5 h-3.5 mr-1.5 ${favorited ? "fill-[#D4AF37] text-[#D4AF37]" : ""}`} />
+                      {favorited ? "Favorited" : "Favorite"}
+                    </Button>
+                  </>
+                )}
 
                 <Button
                   size="sm"
@@ -368,16 +499,36 @@ export default function StoryDetailsPage() {
 
       {/* Chapter List & Table of Contents */}
       <div className="space-y-4 bg-white rounded-3xl border border-stone-200 p-6 sm:p-8 shadow-sm">
-        <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
           <div className="space-y-0.5">
             <h2 className="text-xl font-bold text-stone-900 font-serif">
               Chapters & Oral Episodes ({chapters.length})
             </h2>
             <p className="text-xs text-stone-500">
-              Select any chapter to begin or resume your interactive narrative.
+              {showCreatorView
+                ? "Edit existing chapters or preview how they read for your audience."
+                : "Select any chapter to begin or resume your interactive narrative."}
             </p>
           </div>
-          {isAuthenticated ? (
+          {showCreatorView ? (
+            <div className="flex items-center gap-2">
+              <Link href={manageChaptersHref}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-stone-300 bg-white hover:bg-stone-50 text-stone-800 font-bold rounded-xl gap-1.5 cursor-pointer"
+                >
+                  <PenLine className="w-3.5 h-3.5 text-[#B8860B]" />
+                  Manage Chapters
+                </Button>
+              </Link>
+              <Link href={`/story/${currentStory.id}/read`}>
+                <Button size="sm" className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-xl cursor-pointer">
+                  Preview Chapter 1
+                </Button>
+              </Link>
+            </div>
+          ) : isAuthenticated ? (
             <Link href={`/story/${currentStory.id}/read`}>
               <Button size="sm" className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-xl cursor-pointer">
                 Read Chapter 1
@@ -396,52 +547,121 @@ export default function StoryDetailsPage() {
         </div>
 
         <div className="divide-y divide-stone-100">
-          {chapters.map((chapter) => (
-            <Link
-              key={chapter.id}
-              href={`/story/${currentStory.id}/read`}
-              onClick={(e) => handleReadClick(e, chapter.number)}
-              className="flex items-center justify-between p-4 hover:bg-stone-50 rounded-2xl transition-all group"
-            >
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] flex items-center justify-center font-bold text-sm shrink-0 font-serif">
-                  {chapter.number}
-                </div>
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-stone-900 group-hover:text-[#D4AF37] transition-colors truncate">
-                      {chapter.title}
-                    </h3>
-                    {!isAuthenticated && (
-                      <Badge className="bg-stone-100 hover:bg-stone-100 text-stone-600 border border-stone-200 text-[10px] font-semibold py-0 px-1.5 gap-1 shrink-0">
-                        <Lock className="w-2.5 h-2.5 text-[#B8860B]" />
-                        Member
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="text-xs text-stone-500 truncate max-w-xl">
-                    {chapter.summary}
-                  </p>
-                </div>
-              </div>
+          {chapters.map((chapter) => {
+            const editChapterHref = `/studio/new/write?storyId=${encodeURIComponent(currentStory.id)}&chapterId=${encodeURIComponent(chapter.id)}`;
 
-              <div className="flex items-center gap-4 text-xs text-stone-400 shrink-0 ml-4">
-                <span className="flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" /> {chapter.readTimeMinutes}m
-                </span>
-                <span className="flex items-center gap-1">
-                  <Heart className="w-3.5 h-3.5 text-stone-300 group-hover:text-[#D4AF37]" /> {chapter.likesCount}
-                </span>
-                {!isAuthenticated ? (
-                  <span className="text-xs font-bold text-[#B8860B] group-hover:underline flex items-center gap-1">
-                    Unlock <Lock className="w-3 h-3" />
+            if (showCreatorView) {
+              return (
+                <div
+                  key={chapter.id}
+                  className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-stone-50 rounded-2xl transition-all group"
+                >
+                  <div className="flex items-center gap-4 min-w-0 flex-1">
+                    <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] flex items-center justify-center font-bold text-sm shrink-0 font-serif">
+                      {chapter.number}
+                    </div>
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/story/${currentStory.id}/read`}
+                          className="text-sm font-bold text-stone-900 hover:text-[#D4AF37] transition-colors truncate"
+                        >
+                          {chapter.title}
+                        </Link>
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] font-semibold uppercase py-0 px-1.5 shrink-0 ${
+                            chapter.status === "draft"
+                              ? "bg-stone-100 text-stone-600 border-stone-200"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          }`}
+                        >
+                          {chapter.status || "published"}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-stone-500 truncate max-w-xl">
+                        {chapter.summary}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 text-xs text-stone-400 shrink-0">
+                    <span className="hidden sm:flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5" /> {chapter.readTimeMinutes}m
+                    </span>
+                    <span className="hidden sm:flex items-center gap-1">
+                      <Heart className="w-3.5 h-3.5 text-stone-300" /> {chapter.likesCount}
+                    </span>
+                    <Link href={editChapterHref}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-stone-300 bg-white hover:bg-stone-100 text-stone-800 text-xs font-bold rounded-xl gap-1.5 h-8"
+                      >
+                        <Pencil className="w-3 h-3 text-[#B8860B]" />
+                        Edit
+                      </Button>
+                    </Link>
+                    <Link href={`/story/${currentStory.id}/read`}>
+                      <Button
+                        size="sm"
+                        className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 text-xs font-bold rounded-xl h-8"
+                      >
+                        Preview
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <Link
+                key={chapter.id}
+                href={`/story/${currentStory.id}/read`}
+                onClick={(e) => handleReadClick(e, chapter.number)}
+                className="flex items-center justify-between p-4 hover:bg-stone-50 rounded-2xl transition-all group"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] flex items-center justify-center font-bold text-sm shrink-0 font-serif">
+                    {chapter.number}
+                  </div>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-stone-900 group-hover:text-[#D4AF37] transition-colors truncate">
+                        {chapter.title}
+                      </h3>
+                      {!isAuthenticated && (
+                        <Badge className="bg-stone-100 hover:bg-stone-100 text-stone-600 border border-stone-200 text-[10px] font-semibold py-0 px-1.5 gap-1 shrink-0">
+                          <Lock className="w-2.5 h-2.5 text-[#B8860B]" />
+                          Member
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-stone-500 truncate max-w-xl">
+                      {chapter.summary}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 text-xs text-stone-400 shrink-0 ml-4">
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" /> {chapter.readTimeMinutes}m
                   </span>
-                ) : (
-                  <ArrowRight className="w-4 h-4 text-stone-300 group-hover:text-[#D4AF37] group-hover:translate-x-1 transition-all" />
-                )}
-              </div>
-            </Link>
-          ))}
+                  <span className="flex items-center gap-1">
+                    <Heart className="w-3.5 h-3.5 text-stone-300 group-hover:text-[#D4AF37]" /> {chapter.likesCount}
+                  </span>
+                  {!isAuthenticated ? (
+                    <span className="text-xs font-bold text-[#B8860B] group-hover:underline flex items-center gap-1">
+                      Unlock <Lock className="w-3 h-3" />
+                    </span>
+                  ) : (
+                    <ArrowRight className="w-4 h-4 text-stone-300 group-hover:text-[#D4AF37] group-hover:translate-x-1 transition-all" />
+                  )}
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </div>
 
@@ -452,12 +672,14 @@ export default function StoryDetailsPage() {
         initialCommentsCount={currentStory.commentsCount}
       />
 
-      {/* Support Author Dialog */}
-      <SupportAuthorDialog
-        story={currentStory}
-        isOpen={showSupportModal}
-        onClose={() => setShowSupportModal(false)}
-      />
+      {/* Support Author Dialog (hidden when creator views own story) */}
+      {!isAuthorViewing && (
+        <SupportAuthorDialog
+          story={currentStory}
+          isOpen={showSupportModal}
+          onClose={() => setShowSupportModal(false)}
+        />
+      )}
 
       {/* Story Reading Authentication Gate Dialog */}
       <StoryReadingAuthDialog

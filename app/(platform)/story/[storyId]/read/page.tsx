@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useStory, useStoryStore } from "@/hooks/useStory";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useAuth } from "@/hooks/useAuth";
+import { isStoryAuthor } from "@/src/services/storyService";
 import { StoryChapter } from "@/types";
 import {
   ArrowLeft,
@@ -24,6 +25,8 @@ import {
   Send,
   CornerDownRight,
   ThumbsUp,
+  Pencil,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AudioPlayer } from "@/components/features/reader/audio-player";
@@ -57,7 +60,7 @@ export default function ChapterReaderPage() {
   const params = useParams();
   const router = useRouter();
   const storyId = params?.storyId as string;
-  const { currentStory } = useStory(storyId);
+  const { currentStory, loading } = useStory(storyId);
   const { isBookmarked, toggleBookmark, addSavedQuote, updateReadingProgress } = useLibrary();
   const { fontSize, readingTheme } = useStoryStore();
 
@@ -69,6 +72,7 @@ export default function ChapterReaderPage() {
   const [isFocusReadMode, setIsFocusReadMode] = useState(false);
 
   const { user, profile } = useAuth();
+  const isAuthorViewing = isStoryAuthor(currentStory, user, profile);
 
   // Chapter Engagement State
   const [chapterLiked, setChapterLiked] = useState(false);
@@ -121,9 +125,9 @@ export default function ChapterReaderPage() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Update Reading Progress in Library
+  // Update Reading Progress in Library (skip for creator previewing own work)
   useEffect(() => {
-    if (currentStory) {
+    if (currentStory && !isAuthorViewing) {
       updateReadingProgress({
         storyId: currentStory.id,
         storyTitle: currentStory.title,
@@ -136,7 +140,7 @@ export default function ChapterReaderPage() {
         lastReadAt: "Just now",
       });
     }
-  }, [currentStory, currentChapter, scrollProgress, updateReadingProgress]);
+  }, [currentStory, isAuthorViewing, currentChapter, scrollProgress, updateReadingProgress]);
 
   // Handle Text Selection for Quote Highlighting
   useEffect(() => {
@@ -361,6 +365,15 @@ export default function ChapterReaderPage() {
     }
   };
 
+  if (loading && !currentStory) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 bg-white rounded-3xl border border-stone-200 p-8 space-y-3">
+        <Loader2 className="w-7 h-7 animate-spin text-[#D4AF37]" />
+        <p className="text-sm text-stone-500 font-medium">Opening chapter manuscript...</p>
+      </div>
+    );
+  }
+
   if (!currentStory) {
     return (
       <div className="text-center py-20 bg-white rounded-3xl border border-stone-200 p-8 space-y-4">
@@ -444,6 +457,26 @@ export default function ChapterReaderPage() {
 
           {/* Reader Tools & Customizers */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {isAuthorViewing && (
+              <>
+                <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#9A7200] text-[10px] font-bold uppercase tracking-wider">
+                  Creator View
+                </span>
+                <Link
+                  href={`/studio/new/write?storyId=${encodeURIComponent(currentStory.id)}&chapterId=${encodeURIComponent(currentChapter.id)}`}
+                >
+                  <Button
+                    size="sm"
+                    className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold text-xs rounded-xl gap-1.5"
+                    title="Edit this chapter in Studio"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Edit Chapter</span>
+                  </Button>
+                </Link>
+              </>
+            )}
+
             {/* Focus Read Mode Toggle */}
             <Button
               size="sm"
