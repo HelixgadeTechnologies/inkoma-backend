@@ -61,9 +61,11 @@ async function request<T = unknown>(
 ): Promise<T> {
   const { params, headers: customHeaders, ...fetchOptions } = options;
 
+  const baseUrl = typeof window !== "undefined" ? "/api/v1" : API_BASE_URL;
+
   let url = endpoint.startsWith("http")
     ? endpoint
-    : `${API_BASE_URL}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
+    : `${baseUrl}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
 
   if (params) {
     const searchParams = new URLSearchParams();
