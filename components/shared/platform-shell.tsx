@@ -13,8 +13,9 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
 
   if (isReaderRoute) {
     return (
-      <div className="relative min-h-screen w-full bg-[#FAF8F5] text-stone-900 transition-colors">
+      <div className="relative min-h-screen w-full bg-[#FAF8F5] text-stone-900 pb-16 md:pb-0 transition-colors">
         <main className="w-full min-h-screen">{children}</main>
+        <PwaBottomNav />
       </div>
     );
   }

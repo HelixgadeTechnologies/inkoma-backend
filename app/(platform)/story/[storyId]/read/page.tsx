@@ -12,9 +12,6 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
-  ChevronDown,
-  Layers,
   X,
   Heart,
   Share2,
@@ -92,8 +89,6 @@ export default function ChapterReaderPage() {
   // Chapter Engagement State
   const [chapterLiked, setChapterLiked] = useState(false);
   const [chapterLikesCount, setChapterLikesCount] = useState(0);
-  const [showComments, setShowComments] = useState(false);
-  const [isChaptersOpen, setIsChaptersOpen] = useState(false);
   const [showShareToast, setShowShareToast] = useState(false);
   const [selectedText, setSelectedText] = useState("");
   const [quoteSavedToast, setQuoteSavedToast] = useState(false);
@@ -325,13 +320,11 @@ export default function ChapterReaderPage() {
           ...prev,
         ]);
         setNewComment("");
-        setShowComments(true);
       }
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Failed to post chapter comment.";
       setCommentError(msg);
-      setShowComments(true);
     } finally {
       setIsSubmittingComment(false);
     }
@@ -534,7 +527,7 @@ export default function ChapterReaderPage() {
   return (
     <AuthGuard featureName="Interactive Folklore Reader" redirectTo="/signup">
       <div
-        className={`min-h-screen ${themePageBg} pb-28 relative transition-colors duration-300 ${
+        className={`min-h-screen ${themePageBg} pb-24 md:pb-12 relative transition-colors duration-300 ${
           isFocusReadMode ? "px-1 sm:px-2" : "px-2 sm:px-4"
         }`}
       >
@@ -649,13 +642,11 @@ export default function ChapterReaderPage() {
 
             <button
               type="button"
-              onClick={() => setShowComments(!showComments)}
-              className={`flex items-center gap-1 p-2 rounded-xl border text-xs transition-all ${
-                showComments
-                  ? "bg-[#D4AF37]/10 border-[#D4AF37]/20 text-[#D4AF37]"
-                  : "bg-white border-stone-200 text-stone-600 hover:bg-stone-50"
-              }`}
-              title="Chapter discussion"
+              onClick={() =>
+                document.getElementById("chapter-comments")?.scrollIntoView({ behavior: "smooth" })
+              }
+              className="flex items-center gap-1 p-2 rounded-xl border bg-white border-stone-200 text-stone-600 hover:bg-stone-50 text-xs transition-all"
+              title="Jump to chapter comments"
             >
               <MessageSquare className="w-4 h-4" />
               <span className="text-[10px] font-bold hidden sm:inline">
@@ -775,261 +766,214 @@ export default function ChapterReaderPage() {
               </Button>
             </div>
           </div>
-      </main>
 
-      {/* Fixed Bottom Chapter Comments Dock (always anchored at bottom of screen on each chapter) */}
-      <section
-        aria-label={`Chapter ${currentChapter.number} comments`}
-        className={`fixed bottom-0 left-0 right-0 z-40 border-t backdrop-blur-md shadow-[0_-8px_30px_rgba(0,0,0,0.08)] transition-colors duration-300 ${
-          readingTheme === "night"
-            ? "bg-[#161513]/95 border-[#2D2A26] text-[#E6E1D5]"
-            : readingTheme === "sandstone"
-              ? "bg-[#F4ECD8]/95 border-[#E2D2B8] text-[#3D2612]"
-              : "bg-white/95 border-stone-200 text-stone-900"
-        }`}
-      >
-        {/* Expandable Comments Sheet */}
-        {showComments && (
-          <div className="max-w-5xl mx-auto px-2 sm:px-4 pt-3 pb-2 border-b border-stone-200/60">
-            <div className="flex items-center justify-between pb-2.5">
-              <h3 className="text-sm sm:text-base font-bold font-serif flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-[#D4AF37]" />
-                Chapter {currentChapter.number} Discussions ({comments.length})
-              </h3>
+        {/* Chapter Comments Section at the bottom of the page (visible when scrolling down) */}
+        <section
+          id="chapter-comments"
+          aria-label={`Chapter ${currentChapter.number} comments`}
+          className={`rounded-2xl border p-4 sm:p-6 shadow-sm space-y-5 transition-colors duration-300 ${
+            readingTheme === "night"
+              ? "bg-[#1A1817] border-[#2D2A26] text-[#E6E1D5]"
+              : readingTheme === "sandstone"
+                ? "bg-[#FDFBF7] border-[#E2D2B8] text-[#3D2612]"
+                : "bg-white border-stone-200 text-stone-900"
+          }`}
+        >
+          <div className="flex items-center justify-between border-b border-stone-200/60 pb-3">
+            <h3 className="text-base sm:text-lg font-bold font-serif flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-[#D4AF37]" />
+              Chapter {currentChapter.number} Discussions ({comments.length})
+            </h3>
+            <span className="text-xs text-stone-400">Share your thoughts on this chapter</span>
+          </div>
+
+          {commentError && (
+            <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center justify-between gap-2">
+              <span>{commentError}</span>
               <button
                 type="button"
-                onClick={() => setShowComments(false)}
-                className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-semibold text-stone-500 hover:text-stone-900 hover:bg-stone-200/50 transition-colors"
-                aria-label="Collapse chapter comments"
+                onClick={() => setCommentError(null)}
+                className="text-amber-700 hover:text-amber-950 font-bold"
+                aria-label="Dismiss comment notice"
               >
-                <ChevronDown className="w-4 h-4" />
-                <span className="hidden sm:inline">Collapse</span>
-                <X className="w-3.5 h-3.5 sm:hidden" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
+          )}
 
-            {commentError && (
-              <div className="mb-2.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium flex items-center justify-between gap-2">
-                <span>{commentError}</span>
-                <button
-                  type="button"
-                  onClick={() => setCommentError(null)}
-                  className="text-amber-700 hover:text-amber-950 font-bold"
-                  aria-label="Dismiss comment notice"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            <div className="max-h-[48vh] overflow-y-auto space-y-3 pr-1 pb-2">
-              {loadingComments ? (
-                <p className="py-6 text-center text-xs text-stone-500">
-                  Loading Chapter {currentChapter.number} comments...
-                </p>
-              ) : comments.length === 0 ? (
-                <p className="py-6 text-center text-xs text-stone-500">
-                  No comments on Chapter {currentChapter.number} yet. Share the first reflection below!
-                </p>
-              ) : (
-                comments.map((comment) => (
-                  <div
-                    key={comment.id}
-                    className={`p-3.5 rounded-2xl border space-y-2.5 ${
-                      readingTheme === "night"
-                        ? "bg-[#1F1D1B] border-[#2D2A26]"
-                        : "bg-stone-50/90 border-stone-200"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-center font-bold text-xs text-[#D4AF37] font-serif">
-                          {comment.author[0]}
-                        </div>
-                        <div>
-                          <span className="text-xs font-bold block">{comment.author}</span>
-                          <span className="text-[10px] text-stone-400">{comment.createdAt}</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleLikeComment(comment.id)}
-                          className={`flex items-center gap-1 text-xs transition-colors ${
-                            comment.hasLiked ? "text-[#D4AF37]" : "text-stone-500 hover:text-[#D4AF37]"
-                          }`}
-                        >
-                          <ThumbsUp className={`w-3.5 h-3.5 ${comment.hasLiked ? "fill-[#D4AF37]" : ""}`} />
-                          <span>{comment.likes}</span>
-                        </button>
-                        {isCommentAuthor(comment, user, profile) && (
-                          <button
-                            type="button"
-                            disabled={deletingCommentId === comment.id}
-                            onClick={() => handleDeleteChapterComment(comment.id)}
-                            className="p-1 text-stone-400 hover:text-rose-600 disabled:opacity-50 transition-colors"
-                            title="Delete your comment"
-                            aria-label="Delete comment"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <p className="text-xs leading-relaxed opacity-90">{comment.text}</p>
-
-                    <div className="flex items-center gap-3 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setReplyingTo(replyingTo === comment.id ? null : comment.id)}
-                        className="text-[11px] font-semibold text-[#D4AF37] hover:underline flex items-center gap-1"
-                      >
-                        <CornerDownRight className="w-3 h-3" /> Reply
-                      </button>
-                    </div>
-
-                    {replyingTo === comment.id && (
-                      <div className="flex gap-2 pt-1">
-                        <input
-                          type="text"
-                          placeholder={`Reply to ${comment.author}...`}
-                          value={replyText}
-                          onChange={(e) => {
-                            setReplyText(e.target.value);
-                            if (commentError) setCommentError(null);
-                          }}
-                          className="flex-1 bg-white border border-stone-300 rounded-xl px-3 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
-                        />
-                        <Button
-                          size="sm"
-                          disabled={isSubmittingReply || !replyText.trim()}
-                          onClick={() => handleAddReply(comment.id)}
-                          className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-xl text-xs"
-                        >
-                          {isSubmittingReply ? "Posting..." : "Post"}
-                        </Button>
-                      </div>
-                    )}
-
-                    {comment.replies && comment.replies.length > 0 && (
-                      <div className="pl-4 sm:pl-6 pt-1.5 space-y-2 border-l-2 border-[#D4AF37]/25">
-                        {comment.replies.map((reply) => (
-                          <div
-                            key={reply.id}
-                            className={`p-2.5 rounded-xl border space-y-1 ${
-                              readingTheme === "night"
-                                ? "bg-[#181615] border-[#2D2A26]"
-                                : "bg-white border-stone-200"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="font-bold">{reply.author}</span>
-                              <div className="flex items-center gap-2">
-                                <span className="text-stone-400">{reply.createdAt}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleLikeComment(reply.id, true, comment.id)}
-                                  className={`flex items-center gap-0.5 text-[11px] transition-colors ${
-                                    reply.hasLiked ? "text-[#D4AF37]" : "text-stone-400 hover:text-[#D4AF37]"
-                                  }`}
-                                >
-                                  <ThumbsUp className={`w-3 h-3 ${reply.hasLiked ? "fill-[#D4AF37]" : ""}`} />
-                                  <span>{reply.likes}</span>
-                                </button>
-                                {isCommentAuthor(reply, user, profile) && (
-                                  <button
-                                    type="button"
-                                    disabled={deletingCommentId === reply.id}
-                                    onClick={() => handleDeleteChapterComment(reply.id, comment.id)}
-                                    className="p-0.5 text-stone-400 hover:text-rose-600 disabled:opacity-50 transition-colors"
-                                    title="Delete your reply"
-                                    aria-label="Delete reply"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                            <p className="text-xs opacity-85">{reply.text}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Persistent Bottom Bar */}
-        <div className="max-w-5xl mx-auto px-2 sm:px-4 py-2.5 flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => setIsChaptersOpen(true)}
-            className="bg-stone-900 hover:bg-black text-white rounded-xl px-3 h-9 flex items-center gap-1.5 text-xs border border-stone-700 shrink-0"
-          >
-            <Layers className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span className="hidden sm:inline">Chapters</span>
-            <span>({chapters.length})</span>
-          </Button>
-
-          <button
-            type="button"
-            onClick={() => setShowComments((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border text-xs font-semibold transition-colors shrink-0 ${
-              showComments
-                ? "bg-[#D4AF37]/15 border-[#D4AF37]/40 text-[#B8860B]"
-                : "bg-stone-100/80 border-stone-300 text-stone-800 hover:bg-stone-200/70"
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span>
-              Ch. {currentChapter.number} Comments ({comments.length})
-            </span>
-            {showComments ? (
-              <ChevronDown className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronUp className="w-3.5 h-3.5" />
-            )}
-          </button>
-
-          <form onSubmit={handleAddComment} className="flex-1 min-w-[180px] flex items-center gap-1.5">
+          <form onSubmit={handleAddComment} className="flex items-center gap-2">
             <input
               type="text"
-              placeholder={`Comment on Chapter ${currentChapter.number}...`}
+              placeholder={`Write a comment on Chapter ${currentChapter.number}...`}
               value={newComment}
               onChange={(e) => {
                 setNewComment(e.target.value);
                 if (commentError) setCommentError(null);
               }}
-              onFocus={() => setShowComments(true)}
-              className="flex-1 h-9 bg-stone-50 border border-stone-300 rounded-xl px-3 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
+              className="flex-1 h-10 bg-stone-50 border border-stone-300 rounded-xl px-3.5 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
             />
             <Button
               type="submit"
               size="sm"
               disabled={isSubmittingComment || !newComment.trim()}
-              className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-xl h-9 px-3 shrink-0"
+              className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-xl h-10 px-4 shrink-0 gap-1.5"
               aria-label="Post chapter comment"
             >
               {isSubmittingComment ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Send className="w-3.5 h-3.5" />
+                <>
+                  <Send className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Post</span>
+                </>
               )}
             </Button>
           </form>
-        </div>
-      </section>
 
-      {/* Controlled Chapter Navigator Drawer */}
+          <div className="space-y-3 pt-1">
+            {loadingComments ? (
+              <p className="py-6 text-center text-xs text-stone-500">
+                Loading Chapter {currentChapter.number} comments...
+              </p>
+            ) : comments.length === 0 ? (
+              <p className="py-6 text-center text-xs text-stone-500">
+                No comments on Chapter {currentChapter.number} yet. Be the first to comment below!
+              </p>
+            ) : (
+              comments.map((comment) => (
+                <div
+                  key={comment.id}
+                  className={`p-3.5 rounded-2xl border space-y-2.5 ${
+                    readingTheme === "night"
+                      ? "bg-[#1F1D1B] border-[#2D2A26]"
+                      : "bg-stone-50/90 border-stone-200"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-7 h-7 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-center font-bold text-xs text-[#D4AF37] font-serif">
+                        {comment.author[0]}
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold block">{comment.author}</span>
+                        <span className="text-[10px] text-stone-400">{comment.createdAt}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleLikeComment(comment.id)}
+                        className={`flex items-center gap-1 text-xs transition-colors ${
+                          comment.hasLiked ? "text-[#D4AF37]" : "text-stone-500 hover:text-[#D4AF37]"
+                        }`}
+                      >
+                        <ThumbsUp className={`w-3.5 h-3.5 ${comment.hasLiked ? "fill-[#D4AF37]" : ""}`} />
+                        <span>{comment.likes}</span>
+                      </button>
+                      {isCommentAuthor(comment, user, profile) && (
+                        <button
+                          type="button"
+                          disabled={deletingCommentId === comment.id}
+                          onClick={() => handleDeleteChapterComment(comment.id)}
+                          className="p-1 text-stone-400 hover:text-rose-600 disabled:opacity-50 transition-colors"
+                          title="Delete your comment"
+                          aria-label="Delete comment"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-xs leading-relaxed opacity-90">{comment.text}</p>
+
+                  <div className="flex items-center gap-3 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setReplyingTo(replyingTo === comment.id ? null : comment.id)}
+                      className="text-[11px] font-semibold text-[#D4AF37] hover:underline flex items-center gap-1"
+                    >
+                      <CornerDownRight className="w-3 h-3" /> Reply
+                    </button>
+                  </div>
+
+                  {replyingTo === comment.id && (
+                    <div className="flex gap-2 pt-1">
+                      <input
+                        type="text"
+                        placeholder={`Reply to ${comment.author}...`}
+                        value={replyText}
+                        onChange={(e) => {
+                          setReplyText(e.target.value);
+                          if (commentError) setCommentError(null);
+                        }}
+                        className="flex-1 bg-white border border-stone-300 rounded-xl px-3 py-2 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
+                      />
+                      <Button
+                        size="sm"
+                        disabled={isSubmittingReply || !replyText.trim()}
+                        onClick={() => handleAddReply(comment.id)}
+                        className="bg-[#D4AF37] hover:bg-[#B89628] text-stone-950 font-bold rounded-xl text-xs"
+                      >
+                        {isSubmittingReply ? "Posting..." : "Post"}
+                      </Button>
+                    </div>
+                  )}
+
+                  {comment.replies && comment.replies.length > 0 && (
+                    <div className="pl-4 sm:pl-6 pt-1.5 space-y-2 border-l-2 border-[#D4AF37]/25">
+                      {comment.replies.map((reply) => (
+                        <div
+                          key={reply.id}
+                          className={`p-2.5 rounded-xl border space-y-1 ${
+                            readingTheme === "night"
+                              ? "bg-[#181615] border-[#2D2A26]"
+                              : "bg-white border-stone-200"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold">{reply.author}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-stone-400">{reply.createdAt}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleLikeComment(reply.id, true, comment.id)}
+                                className={`flex items-center gap-0.5 text-[11px] transition-colors ${
+                                  reply.hasLiked ? "text-[#D4AF37]" : "text-stone-400 hover:text-[#D4AF37]"
+                                }`}
+                              >
+                                <ThumbsUp className={`w-3 h-3 ${reply.hasLiked ? "fill-[#D4AF37]" : ""}`} />
+                                <span>{reply.likes}</span>
+                              </button>
+                              {isCommentAuthor(reply, user, profile) && (
+                                <button
+                                  type="button"
+                                  disabled={deletingCommentId === reply.id}
+                                  onClick={() => handleDeleteChapterComment(reply.id, comment.id)}
+                                  className="p-0.5 text-stone-400 hover:text-rose-600 disabled:opacity-50 transition-colors"
+                                  title="Delete your reply"
+                                  aria-label="Delete reply"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <p className="text-xs opacity-85">{reply.text}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      </main>
+
+      {/* Floating Chapter Navigator Drawer */}
       <ChapterNavigator
         chapters={chapters}
-        isOpen={isChaptersOpen}
-        onClose={() => setIsChaptersOpen(false)}
         currentChapterNumber={currentChapter.number}
         onSelectChapter={handleChapterSelect}
       />

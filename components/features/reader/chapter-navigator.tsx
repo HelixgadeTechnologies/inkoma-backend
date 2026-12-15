@@ -50,7 +50,7 @@ export function ChapterNavigator({
     <>
       {/* Floating Trigger Button if rendered directly without external controller */}
       {!isControlled && (
-        <div className="fixed bottom-6 left-6 z-40">
+        <div className="fixed bottom-20 left-3 md:bottom-6 md:left-6 z-40">
           <Button
             onClick={() => setInternalOpen(true)}
             className="bg-stone-900 hover:bg-black text-white rounded-2xl shadow-xl px-4 py-2.5 flex items-center gap-2 text-xs border border-stone-700"
